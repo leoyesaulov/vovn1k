@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% load static audit_labels %}
+{% block title %}Журнал событий{% endblock %}
+{% block head %}<link rel="stylesheet" href="{% static 'audit/journal.css' %}">{% endblock %}
+{% block container_class %}container--wide{% endblock %}
+{% block header_class %}container--wide{% endblock %}
+{% block footer_class %}container--wide{% endblock %}
+{% block content %}
+<h1 class="page-title">Журнал событий</h1>
+<p class="page-subtitle">Входы, изменения записей, платежи и действия администратора. Записи журнала не изменяются и не удаляются.</p>
+
+<form class="toolbar" method="get" action="{% url 'audit:journal' %}" role="search">
+  {% include "includes/field.html" with field=form.action %}
+  {% include "includes/field.html" with field=form.q %}
+  {% include "includes/field.html" with field=form.date_from %}
+  {% include "includes/field.html" with field=form.date_to %}
+  <div class="row journal-actions">
+    <button class="btn" type="submit">Показать</button>
+    {% if filtered %}<a class="btn btn--text" href="{% url 'audit:journal' %}">Сбросить</a>{% endif %}
+  </div>
+</form>
+
+<p class="muted small" aria-live="polite">
+  {% if page.paginator.count %}Найдено событий: {{ page.paginator.count }}{% if page.paginator.num_pages > 1 %} · страница {{ page.number }} из {{ page.paginator.num_pages }}{% endif %}{% else %}Событий не найдено.{% endif %}
+</p>
+
+{% if page.object_list %}
+<div class="table-wrap">
+  <table class="table journal-table">
+    <caption class="sr-only">События журнала, новые сверху</caption>
+    <thead>
+      <tr>
+        <th scope="col">Время</th>
+        <th scope="col">Пользователь</th>
+        <th scope="col">Действие</th>
+        <th scope="col">Объект</th>
+        <th scope="col">IP-адрес</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for e in page.object_list %}
+      <tr{% if e.action == "auth.login_failed" %} class="journal-row--warn"{% endif %}>
+        <td class="nowrap">{{ e.created_at|date:"d.m.Y H:i:s" }}</td>
+        <td>
+          {% if e.user %}
+            {{ e.user.short_name }}
+            <div class="small muted">{{ e.user.get_role_display }} · {{ e.user.email }}</div>
+          {% else %}
+            <span class="muted">Гость</span>
+          {% endif %}
+        </td>
+        <td>
+          {{ e.action|action_label }}
+          <div class="small muted"><code>{{ e.action }}</code></div>
+        </td>
+        <td>{{ e.object|object_label|default:"—" }}</td>
+        <td class="nowrap">{{ e.ip|default:"—" }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+{% if page.has_other_pages %}
+<nav class="pagination" aria-label="Страницы журнала">
+  {% if page.has_previous %}
+    <a class="btn btn--outline btn--small" href="{% querystring page=1 %}" aria-label="Первая страница">«</a>
+    <a class="btn btn--outline btn--small" href="{% querystring page=page.previous_page_number %}">Назад</a>
+  {% endif %}
+  <span class="pagination__label">Страница {{ page.number }} из {{ page.paginator.num_pages }}</span>
+  {% if page.has_next %}
+    <a class="btn btn--outline btn--small" href="{% querystring page=page.next_page_number %}">Вперёд</a>
+    <a class="btn btn--outline btn--small" href="{% querystring page=page.paginator.num_pages %}" aria-label="Последняя страница">»</a>
+  {% endif %}
+</nav>
+{% endif %}
+{% else %}
+<div class="card empty">Событий не найдено. Измените условия отбора.</div>
+{% endif %}
+{% endblock %}

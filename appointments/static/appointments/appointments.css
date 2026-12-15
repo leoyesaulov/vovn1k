@@ -1,0 +1,23 @@
+/* Стили страниц модуля «Записи» (дополняют общие классы app.css). */
+.page-head { margin-bottom: 24px; align-items: flex-end; }
+.appt-table .group-row th { background: var(--grey-bg); text-transform: none; letter-spacing: 0; font-size: 13px; color: var(--grey); }
+.appt-table tr.is-cancelled .badge { opacity: .8; }
+.appt-table .actions .btn--icon[aria-disabled="true"] { opacity: .45; cursor: not-allowed; }
+
+.alternatives { background: var(--orange-bg); border-radius: var(--radius-btn); padding: 16px; margin-bottom: 16px; }
+.alternatives .slots { margin-bottom: 8px; }
+.dates-hint { margin: -8px 0 16px; }
+.refresh-btn { margin: -4px 0 16px; }
+.form-actions { margin-top: 8px; }
+.delete-form { margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--grey-bg); }
+.steps { padding-left: 18px; margin: 0 0 16px; }
+.steps li + li { margin-top: 8px; }
+
+.filters { align-items: flex-end; }
+.filters .field { flex: 0 1 200px; min-width: 160px; }
+.patient-phone { white-space: nowrap; }
+.comment-cell { max-width: 260px; overflow-wrap: anywhere; }
+.summary { display: grid; grid-template-columns: auto 1fr; gap: 4px 16px; margin: 0 0 16px; }
+.summary dt { color: var(--text-muted); }
+.summary dd { margin: 0; font-weight: 500; }
+.filters a[aria-current="true"] { background: var(--primary-light); }

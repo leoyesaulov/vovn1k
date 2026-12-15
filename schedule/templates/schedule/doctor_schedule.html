@@ -1,0 +1,119 @@
+{% extends "base.html" %}
+{% load static ui %}
+{% block head %}<link rel="stylesheet" href="{% static 'schedule/schedule.css' %}">{% endblock %}
+{% block content %}
+{# Шапка: карточка врача #}
+<section class="card doctor-head" aria-labelledby="doctor-name">
+  {% if doctor.photo %}<img class="avatar" src="{{ doctor.photo.url }}" alt="">{% else %}<span class="avatar" aria-hidden="true">{{ doctor.initials }}</span>{% endif %}
+  <div class="doctor-head__body">
+    <h1 class="page-title" id="doctor-name">{{ doctor.full_name }}</h1>
+    <div class="muted">{{ doctor.specialty.name }} · стаж {{ doctor.experience_display }}</div>
+    {% if doctor_services %}
+    <div class="tags">{% for s in doctor_services %}<span class="tag">{{ s.name }} · {{ s.price|rub }}</span>{% endfor %}</div>
+    {% endif %}
+    <div class="small muted">
+      {% if nearest %}Ближайшее свободное время: {{ nearest.start_at|date:"d.m.Y" }} в {{ nearest.start_at|time:"H:i" }}{% else %}Свободного времени в ближайшие 60 дней нет{% endif %}
+    </div>
+  </div>
+</section>
+
+<form method="post" action="{% url 'schedule:doctor_schedule' doctor.pk %}" id="schedule-form" data-guard>
+  {% csrf_token %}
+  <input type="hidden" name="week" value="{{ week|date:'Y-m-d' }}">
+  <input type="hidden" name="day" value="{{ current_day.date|date:'Y-m-d' }}">
+  <div class="grid-2 schedule-layout">
+    <section class="card" aria-labelledby="week-title">
+      <h2 class="card__title" id="week-title">Расписание</h2>
+      {# 1. Переключатель недели: шаг одна неделя, назад — не раньше текущей #}
+      <nav class="week-nav" aria-label="Выбор недели">
+        {% if prev_week %}
+          <a class="btn btn--outline btn--small" href="?week={{ prev_week|date:'Y-m-d' }}{% if selected_service %}&amp;service={{ selected_service.pk }}{% endif %}" aria-label="Предыдущая неделя">←</a>
+        {% else %}
+          <span class="btn btn--outline btn--small" aria-disabled="true" title="Раньше текущей недели записи нет">←</span>
+        {% endif %}
+        <span class="week-nav__label">{{ week_label }}</span>
+        {% if next_week %}
+          <a class="btn btn--outline btn--small" href="?week={{ next_week|date:'Y-m-d' }}{% if selected_service %}&amp;service={{ selected_service.pk }}{% endif %}" aria-label="Следующая неделя">→</a>
+        {% else %}
+          <span class="btn btn--outline btn--small" aria-disabled="true" title="Запись возможна не дальше чем на 60 дней">→</span>
+        {% endif %}
+      </nav>
+
+      {# 2. Вкладки дней Пн–Вс: дни без свободного времени серые #}
+      <div class="tabs" role="tablist" aria-label="День недели">
+        {% for d in days %}
+          {% if d.free_count %}
+            <a class="tab{% if d.date == current_day.date %} tab--active{% endif %}" role="tab"
+               aria-selected="{% if d.date == current_day.date %}true{% else %}false{% endif %}"
+               href="?week={{ week|date:'Y-m-d' }}&amp;day={{ d.date|date:'Y-m-d' }}{% if selected_service %}&amp;service={{ selected_service.pk }}{% endif %}">
+              {{ d.short }}<small>{{ d.date|date:"d.m" }}</small>
+            </a>
+          {% else %}
+            <span class="tab tab--disabled{% if d.date == current_day.date %} tab--active{% endif %}" role="tab" aria-disabled="true" title="Нет свободного времени">
+              {{ d.short }}<small>{{ d.date|date:"d.m" }}</small>
+            </span>
+          {% endif %}
+        {% endfor %}
+      </div>
+
+      <h3 class="day-title">{{ selected_day_label|capfirst }}</h3>
+      {# 3–4. Слоты: свободный — контур, занятый — серый, выбранный — заливка #}
+      {% if current_day.slots %}
+        <div class="slots" role="radiogroup" aria-label="Время приёма">
+          {% for item in current_day.slots %}
+            <label class="slot-choice" {% if item.state == 'busy' %}title="Занято"{% elif item.state == 'past' %}title="Время прошло"{% endif %}>
+              <input type="radio" name="slot" value="{{ item.slot.pk }}" data-time="{{ item.slot.start_at|date:'d.m.Y' }} в {{ item.slot.start_at|time:'H:i' }}"
+                     {% if item.state == 'free' %}required{% else %}disabled{% endif %}>
+              <span class="slot{% if item.state != 'free' %} slot--busy{% endif %}">{{ item.slot.start_at|time:"H:i" }}<span class="sr-only">{% if item.state == 'busy' %} — занято{% elif item.state == 'past' %} — время прошло{% endif %}</span></span>
+            </label>
+          {% endfor %}
+        </div>
+        <p class="small muted legend">
+          <span class="legend__item"><span class="legend__swatch legend__swatch--free"></span>свободно</span>
+          <span class="legend__item"><span class="legend__swatch legend__swatch--busy"></span>занято</span>
+          <span class="legend__item"><span class="legend__swatch legend__swatch--selected"></span>выбрано</span>
+          · длительность приёма 30 минут
+        </p>
+      {% else %}
+        <div class="empty">В этот день врач не принимает. Выберите другой день или неделю.</div>
+      {% endif %}
+    </section>
+
+    <aside class="card booking-box" aria-labelledby="booking-title">
+      <h2 class="card__title" id="booking-title">Ваша запись</h2>
+      <dl class="summary">
+        <dt>Врач</dt><dd>{{ doctor.user.short_name }}</dd>
+        <dt>Время</dt><dd id="summary-time">не выбрано</dd>
+        <dt>Стоимость</dt><dd id="summary-price">{% if selected_service %}{{ selected_service.price|rub }}{% else %}—{% endif %}</dd>
+      </dl>
+      {# 5. Услуга — обязательное поле, от выбора зависит цена #}
+      <div class="field">
+        <label class="field__label" for="id_service">Услуга <span class="req" aria-hidden="true">*</span></label>
+        <select name="service" id="id_service" required>
+          {% for s in doctor_services %}
+            <option value="{{ s.pk }}" data-price="{{ s.price|rub }}" {% if selected_service and s.pk == selected_service.pk %}selected{% endif %}>{{ s.name }} — {{ s.price|rub }}</option>
+          {% empty %}
+            <option value="">У врача нет услуг</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="field">
+        <label class="field__label" for="id_comment">Комментарий</label>
+        <textarea name="comment" id="id_comment" maxlength="{{ comment_max }}" data-counter rows="3" placeholder="Пожелания и жалобы (необязательно)"></textarea>
+      </div>
+      {# 6. «Записаться»: неактивна, пока не выбран слот #}
+      {% if can_book %}
+        <button class="btn btn--accent btn--block" type="submit" {% if not current_day.free_count or not doctor_services %}disabled{% endif %}>Записаться</button>
+        {% if not user.is_authenticated %}
+          <p class="small muted">Для записи потребуется войти в систему — выбор сохранится.</p>
+        {% else %}
+          <p class="small muted">Сначала выберите время приёма.</p>
+        {% endif %}
+      {% else %}
+        <p class="alert alert--info small">Запись на приём доступна только клиентам. Вы вошли как {{ user.get_role_display|lower }}.</p>
+      {% endif %}
+    </aside>
+  </div>
+</form>
+{% endblock %}
+{% block scripts %}<script src="{% static 'schedule/doctor_schedule.js' %}" defer></script>{% endblock %}

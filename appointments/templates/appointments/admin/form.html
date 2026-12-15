@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% load static ui %}
+{% block title %}{{ title }}{% endblock %}
+{% block head %}<link rel="stylesheet" href="{% static 'payments/payments.css' %}">{% endblock %}
+{% block content %}
+<div class="grid-2">
+  <div class="card">
+    {% if appointment %}
+      <h1 class="page-title">Изменение записи №{{ appointment.pk }}</h1>
+      <p class="page-subtitle">Пациент: {{ appointment.client.full_name }}{% if appointment.client.phone %} · {{ appointment.client.phone_display }}{% endif %}</p>
+    {% else %}
+      <h1 class="page-title">Добавить запись</h1>
+      <p class="page-subtitle">Запись пациента по телефону: выберите пациента, врача, время и услугу.</p>
+    {% endif %}
+
+    <form method="post" novalidate id="admin-appointment-form">
+      {% csrf_token %}
+      <input type="hidden" name="next" value="{{ next }}">
+      {% include "includes/form_errors.html" %}
+      {% if not appointment %}{% include "includes/field.html" with field=form.client %}{% endif %}
+      {% include "includes/field.html" with field=form.doctor %}
+      <div class="field">
+        <button class="btn btn--outline btn--small" type="submit" name="reload" value="1" formnovalidate data-reload>Показать свободное время врача</button>
+      </div>
+      {% include "includes/field.html" with field=form.slot help="Свободные слоты врача на ближайшие 60 дней" %}
+      {% include "includes/field.html" with field=form.service %}
+      {% include "includes/field.html" with field=form.comment %}
+      <div class="row">
+        <button class="btn btn--accent" type="submit">Сохранить запись</button>
+        <a class="btn btn--text" href="{{ next }}">Отмена</a>
+      </div>
+    </form>
+  </div>
+  <aside class="card">
+    <h2 class="card__title">Подсказка</h2>
+    <ul class="muted">
+      <li>Сначала выберите врача — список времени и услуг обновится.</li>
+      <li>Показано только свободное открытое время в пределах 60 дней.</li>
+      <li>Если время успели занять, выберите другое свободное время.</li>
+      {% if appointment %}<li>Администратор может перенести и оплаченную запись.</li>{% endif %}
+    </ul>
+    {% if appointment %}
+      <h3>Текущая запись</h3>
+      <p>{{ appointment.slot.doctor.user.short_name }}, {{ appointment.slot.start_at|date:"d.m.Y H:i" }}<br>
+        {{ appointment.service.name }} · {{ appointment.price|rub }}<br>{{ appointment.status|badge }}</p>
+    {% endif %}
+  </aside>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+  // При выборе врача форма перезагружается со списком его свободного времени и услуг
+  (function () {
+    var form = document.getElementById("admin-appointment-form");
+    var doctor = form && form.querySelector('[name="doctor"]');
+    var reload = form && form.querySelector("[data-reload]");
+    if (doctor && reload) doctor.addEventListener("change", function () { reload.click(); });
+  })();
+</script>
+{% endblock %}

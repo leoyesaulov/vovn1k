@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}{{ report.label }}. {{ report.title }}{% endblock %}
+{% block container_class %}container--wide{% endblock %}
+
+{% block head %}
+<link rel="stylesheet" href="{% static 'docs_site/docs.css' %}">
+{% endblock %}
+
+{% block content %}
+<nav class="doc-breadcrumbs small" aria-label="Навигационная цепочка">
+  <a href="{% url 'docs_site:index' %}">Документация</a> <span aria-hidden="true">›</span> <span>{{ report.label }}</span>
+</nav>
+
+<div class="row row--between doc-header">
+  <div>
+    <span class="badge {% if report.is_coursework %}badge--orange{% else %}badge--blue{% endif %}">{{ report.label }}</span>
+    <h1 class="page-title doc-title">{{ report.title }}</h1>
+  </div>
+  <a class="btn btn--outline btn--small" href="{% url 'docs_site:download' report.slug %}" download>Скачать .docx</a>
+</div>
+
+{% if body is None %}
+  <div class="card empty" role="status">
+    <p><strong>Отчёт ещё не собран:</strong> выполните <code>python manage.py build_reports</code></p>
+    <p class="small">Пока можно <a href="{% url 'docs_site:download' report.slug %}" download>скачать исходный документ Word</a>.</p>
+  </div>
+{% else %}
+  <div class="doc-layout">
+    <aside class="doc-toc card card--compact" aria-label="Оглавление">
+      <p class="doc-toc__title">Оглавление</p>
+      {% if toc %}
+        <nav>
+          {% for item in toc %}
+            <a href="#{{ item.id }}" class="toc-h{{ item.level }}">{{ item.text }}</a>
+          {% endfor %}
+        </nav>
+      {% else %}
+        <p class="muted small">В документе нет заголовков разделов.</p>
+      {% endif %}
+    </aside>
+
+    <article class="doc-body card">
+      <p class="doc-note small muted">
+        Веб-версия отчёта получена автоматически из документа Word; титульный лист и оглавление опущены.
+        Исходное оформление — в <a href="{% url 'docs_site:download' report.slug %}" download>файле .docx</a>.
+      </p>
+      {{ body }}
+    </article>
+  </div>
+{% endif %}
+
+<nav class="row row--between doc-pager" aria-label="Другие отчёты">
+  {% if previous %}
+    <a class="btn btn--text" href="{% url 'docs_site:report' previous.slug %}" rel="prev">← {{ previous.label }}</a>
+  {% else %}<span></span>{% endif %}
+  {% if next %}
+    <a class="btn btn--text" href="{% url 'docs_site:report' next.slug %}" rel="next">{{ next.label }} →</a>
+  {% endif %}
+</nav>
+{% endblock %}

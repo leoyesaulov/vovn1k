@@ -1,0 +1,10 @@
+/* Страница «Журнал событий». */
+
+.journal-actions { align-self: flex-end; }
+.journal-table td { vertical-align: top; }
+.journal-table code { font-size: 11px; }
+.journal-row--warn td:first-child { box-shadow: inset 3px 0 0 var(--red); }
+.nowrap { white-space: nowrap; }
+
+.pagination { display: flex; gap: 8px; align-items: center; justify-content: center; flex-wrap: wrap; margin-top: 24px; }
+.pagination__label { padding: 0 8px; color: var(--text-muted); }

@@ -1,0 +1,16 @@
+# Локальное окружение
+.venv/
+__pycache__/
+*.pyc
+.env
+db.sqlite3
+# Собираемые артефакты
+staticfiles/
+media/
+docs_site/generated/
+docs_site/static/reports/
+# Временные файлы Word
+~$*.docx
+.DS_Store
+# Резервные копии БД
+backups/

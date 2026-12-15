@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% load static ui %}
+{% block head %}<link rel="stylesheet" href="{% static 'appointments/appointments.css' %}">{% endblock %}
+{% block content %}
+<h1 class="page-title">Записи пациентов</h1>
+<p class="page-subtitle">{{ doctor.full_name }}. {% if scope == "upcoming" %}Все предстоящие записи.{% else %}Записи на {{ day_label }}.{% endif %}</p>
+
+<form class="toolbar filters" method="get" action="{% url 'appointments:doctor_list' %}" role="search">
+  {# 1. Фильтр «Дата»: по умолчанию сегодня #}
+  <div class="field">
+    <label class="field__label" for="f-date">Дата</label>
+    <input type="date" id="f-date" name="date" value="{{ day|date:'Y-m-d' }}" data-autosubmit>
+  </div>
+  {# 2. Фильтр «Статус» #}
+  <div class="field">
+    <label class="field__label" for="f-status">Статус</label>
+    <select id="f-status" name="status" data-autosubmit>
+      <option value="">Все статусы</option>
+      {% for value, label in statuses %}<option value="{{ value }}" {% if status == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+  </div>
+  <div class="row">
+    <button class="btn btn--outline" type="submit" name="scope" value="day">Показать</button>
+    <a class="btn btn--text" href="?date={{ prev_day|date:'Y-m-d' }}{% if status %}&amp;status={{ status }}{% endif %}" aria-label="Предыдущий день">←</a>
+    <a class="btn btn--text" href="?date={{ today|date:'Y-m-d' }}{% if status %}&amp;status={{ status }}{% endif %}">Сегодня</a>
+    <a class="btn btn--text" href="?date={{ next_day|date:'Y-m-d' }}{% if status %}&amp;status={{ status }}{% endif %}" aria-label="Следующий день">→</a>
+    <a class="btn btn--text" {% if scope == 'upcoming' %}aria-current="true"{% endif %} href="?scope=upcoming{% if status %}&amp;status={{ status }}{% endif %}">Все предстоящие</a>
+  </div>
+</form>
+
+{# 3. Таблица записей: раньше по времени — выше #}
+{% if items %}
+<div class="table-wrap">
+  <table class="table">
+    <caption class="sr-only">Записи пациентов</caption>
+    <thead>
+      <tr>
+        <th scope="col">Время</th>
+        <th scope="col">Пациент</th>
+        <th scope="col">Услуга</th>
+        <th scope="col">Комментарий</th>
+        <th scope="col">Статус</th>
+        <th scope="col" class="actions"><span class="sr-only">Действия</span></th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for a in items %}
+      <tr class="{% if not a.is_active %}is-cancelled{% endif %}">
+        <td>{% if scope == "upcoming" %}{{ a.slot.start_at|date:"d.m.Y" }} {% endif %}<strong>{{ a.slot.start_at|time:"H:i" }}</strong></td>
+        <td>{{ a.client.full_name }}<div class="small muted patient-phone">{% if a.client.phone %}<a href="tel:{{ a.client.phone }}">{{ a.client.phone_display }}</a>{% else %}телефон не указан{% endif %}</div></td>
+        <td>{{ a.service.name }}</td>
+        <td class="comment-cell small">{{ a.comment|default:"—" }}</td>
+        <td>{{ a.status|badge }}</td>
+        <td class="actions">
+          {% if a.can_manage %}
+            {# 4. «Изменить» — выбрать другое свободное время #}
+            <a class="btn btn--outline btn--small" href="{% url 'appointments:doctor_edit' a.pk %}?back_date={{ day|date:'Y-m-d' }}">Изменить</a>
+            {# 5. «Отменить» — с подтверждением #}
+            <form class="inline-form" method="post" action="{% url 'appointments:doctor_cancel' a.pk %}"
+                  data-confirm="Отменить запись пациента {{ a.client.short_name }} на {{ a.slot.start_at|date:'d.m.Y' }} {{ a.slot.start_at|time:'H:i' }}? Время освободится.">
+              {% csrf_token %}
+              {% if scope == "day" %}<input type="hidden" name="back_date" value="{{ day|date:'Y-m-d' }}">{% endif %}
+              <button class="btn btn--danger btn--small" type="submit">Отменить</button>
+            </form>
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<div class="card empty">{% if scope == "upcoming" %}Предстоящих записей нет.{% else %}На выбранную дату записей нет.{% endif %}</div>
+{% endif %}
+{% endblock %}

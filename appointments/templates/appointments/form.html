@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% load static ui %}
+{% block head %}<link rel="stylesheet" href="{% static 'appointments/appointments.css' %}">{% endblock %}
+{% block content %}
+<h1 class="page-title">{% if appointment %}Изменение записи{% else %}Запись на приём{% endif %}</h1>
+<p class="page-subtitle">{% if appointment %}Измените врача, услугу, дату, время или комментарий и нажмите «Сохранить запись».{% else %}Проверьте данные и нажмите «Сохранить запись».{% endif %}</p>
+
+<div class="grid-2">
+  <section class="card">
+    {% if appointment and is_paid %}
+      <div class="alert alert--info small">Запись оплачена: перенести время или сменить услугу может только администратор. Комментарий можно изменить.</div>
+    {% endif %}
+
+    {# Сообщение «Время уже занято» выводится рядом с формой, введённые данные сохраняются #}
+    {% include "includes/form_errors.html" %}
+    {% if alternatives is not None %}
+      <div class="alternatives" id="alternatives" role="region" aria-label="Другое свободное время">
+        {% if alternatives %}
+          <p class="mt-0"><strong>Выберите другое свободное время{% if form.day %} на {{ form.day|date:"d.m.Y" }}{% endif %}:</strong></p>
+          <div class="slots">
+            {% for s in alternatives %}
+              <button class="slot" type="submit" form="booking-form" name="pick" value="{{ s.pk }}" data-pick="{{ s.pk }}">{{ s.start_at|time:"H:i" }}</button>
+            {% endfor %}
+          </div>
+          <p class="small muted mb-0">Нажмите на время, затем «Сохранить запись».</p>
+        {% else %}
+          <p class="mt-0 mb-0">На этот день свободного времени больше нет — выберите другую дату.</p>
+        {% endif %}
+      </div>
+    {% endif %}
+
+    <form method="post" id="booking-form" novalidate
+          data-booking data-options-url="{{ options_url }}"
+          {% if appointment %}data-current-doctor="{{ appointment.slot.doctor_id }}" data-current-slot="{{ appointment.slot_id }}" data-current-date="{{ appointment.slot.start_at|date:'Y-m-d' }}" data-current-time="{{ appointment.slot.start_at|time:'H:i' }}"{% endif %}>
+      {% csrf_token %}
+      {% include "includes/field.html" with field=form.doctor %}
+      {% include "includes/field.html" with field=form.service %}
+      {% include "includes/field.html" with field=form.date %}
+      <div class="dates-hint small muted" id="dates-hint" hidden></div>
+      {% include "includes/field.html" with field=form.slot %}
+      {# Без JavaScript списки «Услуга» и «Время» обновляются этой кнопкой #}
+      <button class="btn btn--outline btn--small refresh-btn" type="submit" name="refresh" value="1" formnovalidate data-no-guard>Показать услуги и свободное время</button>
+
+      <div class="field">
+        <span class="field__label">Телефон для связи</span>
+        <div>{{ user.phone_display|default:"не указан" }}</div>
+        <div class="field__help">Формат +7 (XXX) XXX-XX-XX; указан при регистрации.</div>
+      </div>
+      {% include "includes/field.html" with field=form.comment %}
+
+      <div class="row form-actions">
+        <button class="btn btn--accent" type="submit" name="save" value="1">Сохранить запись</button>
+        <a class="btn btn--text" href="{% url 'appointments:my' %}">Отмена</a>
+      </div>
+    </form>
+
+    {# 7. «Удалить запись» — только при редактировании #}
+    {% if appointment %}
+      <form method="post" action="{% url 'appointments:delete' appointment.pk %}" class="delete-form">
+        {% csrf_token %}
+        <button class="btn btn--danger" type="submit" {% if is_paid %}disabled title="Оплаченную запись может отменить только администратор"{% endif %}>Удалить запись</button>
+      </form>
+    {% endif %}
+  </section>
+
+  <aside class="card">
+    <h2 class="card__title">Как записаться</h2>
+    <ol class="muted small steps">
+      <li>Выберите врача и услугу — показаны только услуги этого врача.</li>
+      <li>Укажите дату: от сегодняшнего дня до {{ horizon|date:"d.m.Y" }}.</li>
+      <li>В списке «Время» — только свободное время выбранного дня, приём длится 30 минут.</li>
+      <li>Если время успели занять, выберите другое из предложенного и сохраните снова.</li>
+    </ol>
+    {% if appointment %}
+      <p class="small">Текущая запись: <strong>{{ appointment.slot.start_at|date:"d.m.Y" }} {{ appointment.slot.start_at|time:"H:i" }}</strong>, {{ appointment.service.name }} · {{ appointment.status|badge }}</p>
+    {% endif %}
+  </aside>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{% static 'appointments/booking.js' %}" defer></script>{% endblock %}

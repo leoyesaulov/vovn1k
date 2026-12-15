@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "medline-dev",
+      "runtimeExecutable": "/usr/bin/env",
+      "runtimeArgs": ["DJANGO_DEBUG=1", ".venv/bin/python", "manage.py", "runserver", "127.0.0.1:8090", "--noreload"],
+      "port": 8090
+    }
+  ]
+}

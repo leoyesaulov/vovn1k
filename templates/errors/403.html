@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}Доступ запрещён{% endblock %}
+{% block content %}
+<div class="card empty">
+  <h1 class="page-title">Доступ запрещён</h1>
+  <p>Этот раздел недоступен для вашей роли.</p>
+  <a class="btn" href="{% url 'catalog:doctors' %}">К списку врачей</a>
+</div>
+{% endblock %}

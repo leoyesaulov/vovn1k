@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Врачи и услуги{% endblock %}
+{% block content %}
+<h1 class="page-title">Врачи и услуги</h1>
+<p class="page-subtitle">Выберите врача, посмотрите свободное время и запишитесь на приём.</p>
+<form class="toolbar" id="doctor-search" action="{% url 'catalog:doctors' %}" method="get" role="search">
+  <div class="field">
+    <label class="field__label" for="q">Поиск по ФИО</label>
+    <input type="search" id="q" name="q" value="{{ query }}" maxlength="50" placeholder="Например, Иванова" autocomplete="off">
+  </div>
+  <div class="field">
+    <label class="field__label" for="specialty">Специальность</label>
+    <select id="specialty" name="specialty">
+      <option value="">Все специальности</option>
+      {% for s in specialties %}<option value="{{ s.pk }}" {% if specialty_id == s.pk|stringformat:"s" %}selected{% endif %}>{{ s.name }}</option>{% endfor %}
+    </select>
+  </div>
+  <noscript><button class="btn" type="submit">Найти</button></noscript>
+</form>
+<div id="doctor-list" aria-live="polite">{% include "catalog/_doctor_list.html" %}</div>
+{% endblock %}

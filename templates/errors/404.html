@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}Страница не найдена{% endblock %}
+{% block content %}
+<div class="card empty">
+  <h1 class="page-title">Страница не найдена</h1>
+  <p>Возможно, ссылка устарела или у вас нет доступа к этим данным.</p>
+  <a class="btn" href="{% url 'catalog:doctors' %}">К списку врачей</a>
+</div>
+{% endblock %}

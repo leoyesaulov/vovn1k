@@ -1,0 +1,86 @@
+{% load static %}<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{{ title|default:"МедЛайн" }}{% endblock %} — МедЛайн</title>
+  <meta name="description" content="МедЛайн — электронная запись на приём в частную клинику">
+  <link rel="icon" href="{% static 'img/favicon.svg' %}" type="image/svg+xml">
+  <link rel="stylesheet" href="{% static 'css/app.css' %}">
+  {% block head %}{% endblock %}
+</head>
+<body>
+<a class="skip-link" href="#content">Перейти к содержимому</a>
+{% with vn=request.resolver_match.view_name %}
+<header class="header">
+  <div class="container {% block header_class %}{% endblock %} header__inner">
+    <a class="logo" href="{% url 'catalog:doctors' %}" aria-label="МедЛайн — на главную">
+      <span class="logo__mark" aria-hidden="true">+</span> МедЛайн
+    </a>
+    <button class="btn btn--outline btn--small nav-toggle" type="button" aria-expanded="false" aria-controls="main-nav">Меню</button>
+    {# Пункты меню зависят от роли пользователя (ЛР №3, карта навигации) #}
+    <nav class="nav" id="main-nav" aria-label="Основное меню">
+      <a href="{% url 'catalog:doctors' %}" {% if vn == 'catalog:doctors' or vn == 'schedule:doctor_schedule' %}aria-current="page"{% endif %}>Врачи</a>
+      {% if user.is_authenticated %}
+        {% if user.role == 'client' %}
+          <a href="{% url 'appointments:my' %}" {% if vn == 'appointments:my' or vn == 'appointments:new' or vn == 'appointments:edit' or vn == 'payments:pay' %}aria-current="page"{% endif %}>Мои записи</a>
+          <a href="{% url 'support:client' %}" {% if vn == 'support:client' %}aria-current="page"{% endif %}>Поддержка</a>
+        {% elif user.role == 'doctor' %}
+          <a href="{% url 'schedule:my_schedule' %}" {% if vn == 'schedule:my_schedule' %}aria-current="page"{% endif %}>Расписание</a>
+          <a href="{% url 'appointments:doctor_list' %}" {% if vn == 'appointments:doctor_list' %}aria-current="page"{% endif %}>Записи</a>
+        {% elif user.role == 'admin' %}
+          <a href="{% url 'appointments:admin_list' %}" {% if vn == 'appointments:admin_list' %}aria-current="page"{% endif %}>Записи и оплаты</a>
+          <a href="{% url 'support:admin' %}" {% if vn == 'support:admin' %}aria-current="page"{% endif %}>Поддержка</a>
+          <a href="{% url 'audit:journal' %}" {% if vn == 'audit:journal' %}aria-current="page"{% endif %}>Журнал</a>
+        {% endif %}
+      {% endif %}
+      <a href="{% url 'docs_site:index' %}" {% if vn == 'docs_site:index' or vn == 'docs_site:report' %}aria-current="page"{% endif %}>Документация</a>
+    </nav>
+    <div class="header__user">
+      {% if user.is_authenticated %}
+        <span class="header__name">{{ user.short_name }} · {{ user.get_role_display }}</span>
+        <form class="inline-form" method="post" action="{% url 'accounts:logout' %}">
+          {% csrf_token %}
+          <button class="btn btn--outline btn--small" type="submit">Выйти</button>
+        </form>
+      {% else %}
+        <a class="btn btn--outline btn--small" href="{% url 'accounts:login' %}">Войти</a>
+        <a class="btn btn--accent btn--small" href="{% url 'accounts:register' %}">Регистрация</a>
+      {% endif %}
+    </div>
+  </div>
+</header>
+{% endwith %}
+
+<main id="content">
+  <div class="container {% block container_class %}{% endblock %}">
+    {% if messages %}
+      <div class="messages" role="status" aria-live="polite">
+        {% for message in messages %}
+          <div class="alert alert--{% if message.level_tag == 'error' %}error{% elif message.level_tag == 'success' %}success{% elif message.level_tag == 'warning' %}warning{% else %}info{% endif %}">
+            <span>{{ message }}</span>
+            {# Кнопка «Отменить» после удаления записи передаётся через extra_tags сообщения #}
+            {% if 'undo:' in message.extra_tags %}
+              {% for tag in message.extra_tags.split %}{% if tag|slice:":5" == "undo:" %}
+                <form class="inline-form" method="post" action="{{ tag|slice:'5:' }}">{% csrf_token %}<button class="btn btn--text btn--small" type="submit">Отменить</button></form>
+              {% endif %}{% endfor %}
+            {% endif %}
+            <button class="btn btn--icon" type="button" data-dismiss aria-label="Закрыть сообщение">×</button>
+          </div>
+        {% endfor %}
+      </div>
+    {% endif %}
+    {% block content %}{% endblock %}
+  </div>
+</main>
+
+<footer class="footer">
+  <div class="container {% block footer_class %}{% endblock %} footer__inner">
+    <span>© {% now "Y" %} МедЛайн — электронная запись на приём в частную клинику</span>
+    <span>Курсовая работа по дисциплине «Разработка программного обеспечения» · <a href="{% url 'docs_site:index' %}">Документация</a></span>
+  </div>
+</footer>
+<script src="{% static 'js/app.js' %}" defer></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

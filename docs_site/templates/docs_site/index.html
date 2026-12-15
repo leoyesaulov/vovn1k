@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Документация{% endblock %}
+
+{% block head %}
+<link rel="stylesheet" href="{% static 'docs_site/docs.css' %}">
+{% endblock %}
+
+{% block content %}
+<h1 class="page-title">Документация</h1>
+<p class="page-subtitle">
+  Отчёты по лабораторным работам и расчётно-пояснительная записка курсовой работы,
+  по которым спроектирована и реализована система «МедЛайн». Каждый отчёт можно
+  прочитать на сайте или скачать в исходном формате Word.
+</p>
+
+{% if coursework %}
+<article class="card doc-card doc-card--featured" aria-labelledby="report-{{ coursework.slug }}">
+  <span class="badge badge--orange">{{ coursework.label }} · РПЗ</span>
+  <h2 class="card__title doc-card__title" id="report-{{ coursework.slug }}">{{ coursework.title }}</h2>
+  <p class="doc-card__text">{{ coursework.description }}</p>
+  <div class="row">
+    <a class="btn btn--accent" href="{% url 'docs_site:report' coursework.slug %}">Читать</a>
+    <a class="btn btn--outline" href="{% url 'docs_site:download' coursework.slug %}" download>Скачать .docx</a>
+    {% if not coursework.is_built %}<span class="muted small">HTML-версия ещё не собрана</span>{% endif %}
+  </div>
+</article>
+{% endif %}
+
+<h2 class="doc-section-title">Лабораторные работы</h2>
+<div class="grid-cards">
+  {% for item in labs %}
+  <article class="card doc-card" aria-labelledby="report-{{ item.slug }}">
+    <span class="badge badge--blue">{{ item.label }}</span>
+    <h3 class="card__title doc-card__title" id="report-{{ item.slug }}">{{ item.title }}</h3>
+    <p class="doc-card__text muted">{{ item.description }}</p>
+    <div class="row doc-card__actions">
+      <a class="btn btn--small" href="{% url 'docs_site:report' item.slug %}" aria-label="Читать: {{ item.label }}">Читать</a>
+      <a class="btn btn--outline btn--small" href="{% url 'docs_site:download' item.slug %}" download aria-label="Скачать .docx: {{ item.label }}">Скачать .docx</a>
+    </div>
+  </article>
+  {% endfor %}
+</div>
+{% endblock %}

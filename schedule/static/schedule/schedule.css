@@ -1,0 +1,68 @@
+/* Стили страниц модуля «Расписание» (дополняют общие классы app.css). */
+
+/* --- «Расписание врача» ---------------------------------------------------- */
+.doctor-head { display: flex; gap: 24px; align-items: flex-start; margin-bottom: 24px; }
+.doctor-head .avatar { width: 88px; height: 88px; font-size: 30px; }
+.doctor-head__body { display: flex; flex-direction: column; gap: 8px; }
+.doctor-head .page-title { margin: 0; }
+.day-title { margin-top: 0; }
+
+/* Слот — радиокнопка, оформленная как кнопка: работает и без JavaScript */
+.slot-choice { position: relative; display: block; cursor: pointer; }
+.slot-choice input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: inherit; }
+.slot-choice .slot { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; }
+.slot-choice input:checked + .slot { background: var(--primary); color: #fff; }
+.slot-choice input:focus-visible + .slot { outline: 3px solid var(--accent); outline-offset: 2px; }
+.slot-choice:has(input:disabled) { cursor: not-allowed; }
+.slot-choice input:disabled + .slot:hover { background: var(--disabled-bg); }
+
+.legend { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin: 16px 0 0; }
+.legend__item { display: inline-flex; gap: 4px; align-items: center; }
+.legend__swatch { width: 16px; height: 16px; border-radius: 3px; display: inline-block; border: 1px solid var(--primary); }
+.legend__swatch--busy { background: var(--disabled-bg); border-color: var(--disabled-bg); }
+.legend__swatch--selected { background: var(--primary); }
+.legend__swatch--free { background: var(--surface); }
+
+.summary { display: grid; grid-template-columns: auto 1fr; gap: 4px 16px; margin: 0 0 16px; }
+.summary dt { color: var(--text-muted); }
+.summary dd { margin: 0; font-weight: 500; }
+.booking-box { position: sticky; top: 88px; }
+
+/* --- «Врач: расписание» --------------------------------------------------- */
+.sched-wrap { overflow-x: auto; }
+.sched-grid { width: 100%; border-collapse: separate; border-spacing: 4px; table-layout: fixed; min-width: 720px; }
+.sched-grid th { font-size: 12px; font-weight: 500; color: var(--text-muted); text-align: center; padding: 4px; }
+.sched-grid th.is-today { color: var(--primary); }
+.sched-grid th.is-past { color: var(--disabled-text); }
+.sched-grid th[scope="row"] { width: 56px; text-align: right; vertical-align: middle; }
+.sched-grid td { padding: 0; }
+.sched-grid .cell { min-height: 40px; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
+
+/* Ячейка-переключатель: флажок «открыт» скрыт, состояние видно по цвету и подписи */
+.cell-toggle { position: relative; display: block; }
+.cell-toggle input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.cell-toggle:has(input:checked) { background: var(--green-bg); color: var(--green); border: 1px solid #a5d6a7; }
+.cell-toggle:has(input:not(:checked)) { background: var(--disabled-bg); color: var(--disabled-text); border: 1px solid transparent; }
+.cell-toggle:has(input:focus-visible) { outline: 3px solid var(--accent); outline-offset: 1px; }
+.cell-toggle .when-open, .cell-toggle .when-closed { display: none; }
+.cell-toggle:has(input:checked) .when-open { display: block; }
+.cell-toggle:has(input:not(:checked)) .when-closed { display: block; }
+.cell-toggle:has(input:disabled), .cell--past { opacity: .55; cursor: not-allowed; }
+.cell--changed { box-shadow: inset 0 0 0 2px var(--accent); }
+.cell--busy.is-shaking { animation: shake .3s; }
+@keyframes shake { 25% { transform: translateX(-3px); } 75% { transform: translateX(3px); } }
+
+.sched-actions { display: flex; gap: 16px; align-items: center; justify-content: flex-end; flex-wrap: wrap; margin-top: 16px; }
+.unsaved { color: var(--orange); font-weight: 500; }
+.day-checks { display: flex; flex-wrap: wrap; gap: 8px 16px; }
+.day-checks label { display: inline-flex; gap: 4px; align-items: center; }
+.day-checks input { accent-color: var(--primary); width: 16px; height: 16px; }
+.template-row { display: grid; grid-template-columns: repeat(3, minmax(120px, 1fr)) auto; gap: 16px; align-items: end; }
+.template-row .field { margin-bottom: 0; }
+
+@media (max-width: 640px) {
+  .doctor-head { flex-direction: column; }
+  .template-row { grid-template-columns: 1fr 1fr; }
+  .booking-box { position: static; }
+}
+@media (prefers-reduced-motion: reduce) { .cell--busy.is-shaking { animation: none; } }

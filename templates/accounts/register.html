@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Регистрация{% endblock %}
+{% block content %}
+<div class="grid-2">
+  <div class="card">
+    <h1 class="page-title">Регистрация</h1>
+    <p class="page-subtitle">Все поля обязательны.</p>
+    {% include "includes/form_errors.html" %}
+    {# Кнопка неактивна, пока все поля не заполнены верно и не отмечено согласие (ЛР №3, табл. 1.1) #}
+    <form method="post" data-guard novalidate>
+      {% csrf_token %}
+      {% include "includes/field.html" with field=form.last_name help="2–50 символов: буквы, пробел, дефис" %}
+      {% include "includes/field.html" with field=form.first_name %}
+      {% include "includes/field.html" with field=form.phone help="Формат +7 (XXX) XXX-XX-XX" %}
+      {% include "includes/field.html" with field=form.email %}
+      {% include "includes/field.html" with field=form.password help="8–32 символа, минимум одна буква и одна цифра" %}
+      {% include "includes/field.html" with field=form.password2 %}
+      {% include "includes/field.html" with field=form.consent_pd %}
+      <button class="btn btn--accent btn--block" type="submit">Зарегистрироваться</button>
+    </form>
+    <p class="muted">Уже зарегистрированы? <a href="{% url 'accounts:login' %}">Войти</a></p>
+  </div>
+  <aside class="card">
+    <h2 class="card__title">Зачем регистрироваться</h2>
+    <p class="muted">После регистрации можно записаться к врачу, оплатить услугу онлайн и задать вопрос в поддержку.</p>
+    <p class="muted small">Персональные данные обрабатываются в соответствии с Федеральным законом № 152-ФЗ и хранятся на сервере клиники.</p>
+  </aside>
+</div>
+{% endblock %}

@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% load static ui %}
+{% block title %}Поддержка{% endblock %}
+{% block head %}<link rel="stylesheet" href="{% static 'support/support.css' %}">{% endblock %}
+{% block content %}
+<h1 class="page-title">Поддержка</h1>
+<p class="page-subtitle">Задайте вопрос клинике — администратор ответит на этой странице.</p>
+
+<div class="grid-2">
+  <section class="card" aria-labelledby="new-ticket-title">
+    <h2 class="card__title" id="new-ticket-title">Новое обращение</h2>
+    {% include "includes/form_errors.html" %}
+    {# Кнопка «Отправить» неактивна, пока поля не заполнены верно (ЛР №3, табл. 1.8) #}
+    <form method="post" data-guard novalidate>
+      {% csrf_token %}
+      {% include "includes/field.html" with field=form.topic %}
+      {% include "includes/field.html" with field=form.message help="От 10 до 1000 символов" %}
+      <button class="btn btn--accent" type="submit">Отправить</button>
+    </form>
+  </section>
+  <aside class="card">
+    <h2 class="card__title">Как это работает</h2>
+    <ul class="muted support-steps">
+      <li>Выберите тему и опишите вопрос.</li>
+      <li>Обращение появится в списке «Мои обращения» со статусом «Открыто».</li>
+      <li>Ответ администратора показывается под обращением, статус меняется на «Отвечено».</li>
+      <li>Если вопрос решён, обращение можно закрыть.</li>
+    </ul>
+    <p class="muted small">Не указывайте в обращении данные банковской карты.</p>
+  </aside>
+</div>
+
+<h2 id="my-tickets">Мои обращения</h2>
+{% if tickets %}
+<ul class="ticket-list" aria-labelledby="my-tickets">
+  {% for t in tickets %}
+  <li class="card card--compact ticket" id="ticket-{{ t.pk }}">
+    <div class="row row--between">
+      <div>
+        <strong>{{ t.get_topic_display }}</strong>
+        <span class="muted small">№{{ t.pk }} · {{ t.created_at|date:"d.m.Y H:i" }}</span>
+      </div>
+      {{ t.client_status|badge }}
+    </div>
+    <p class="ticket__message">{{ t.message|linebreaksbr }}</p>
+    {% if t.answer %}
+    <div class="ticket__answer">
+      <div class="small muted">Ответ администратора{% if t.answered_at %} · {{ t.answered_at|date:"d.m.Y H:i" }}{% endif %}</div>
+      <p class="mb-0">{{ t.answer|linebreaksbr }}</p>
+    </div>
+    {% endif %}
+    {% if t.status != "closed" %}
+    <form class="row row--end" method="post" action="{% url 'support:client_close' t.pk %}" data-confirm="Закрыть обращение №{{ t.pk }}?">
+      {% csrf_token %}
+      <button class="btn btn--text btn--small" type="submit">Закрыть обращение</button>
+    </form>
+    {% endif %}
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+<div class="card empty">Обращений пока нет.</div>
+{% endif %}
+{% endblock %}

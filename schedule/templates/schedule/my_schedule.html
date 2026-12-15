@@ -1,0 +1,120 @@
+{% extends "base.html" %}
+{% load static %}
+{% block head %}<link rel="stylesheet" href="{% static 'schedule/schedule.css' %}">{% endblock %}
+{% block container_class %}container--wide{% endblock %}
+{% block content %}
+<h1 class="page-title">Расписание приёма</h1>
+<p class="page-subtitle">{{ doctor.full_name }} · {{ doctor.specialty.name }}. Изменения сразу после сохранения видны клиентам.</p>
+
+<nav class="week-nav" aria-label="Выбор недели">
+  {% if prev_week %}
+    <a class="btn btn--outline btn--small" href="?week={{ prev_week|date:'Y-m-d' }}" aria-label="Предыдущая неделя" data-leave>←</a>
+  {% else %}
+    <span class="btn btn--outline btn--small" aria-disabled="true" title="Прошедшие недели не редактируются">←</span>
+  {% endif %}
+  <span class="week-nav__label">{{ week_label }}</span>
+  {% if next_week %}
+    <a class="btn btn--outline btn--small" href="?week={{ next_week|date:'Y-m-d' }}" aria-label="Следующая неделя" data-leave>→</a>
+  {% else %}
+    <span class="btn btn--outline btn--small" aria-disabled="true" title="Не дальше 60 дней вперёд">→</span>
+  {% endif %}
+</nav>
+
+{# Шаблон недели: рабочие дни и время приёма «с» / «по» (руководство, операция 8, п. 2) #}
+<section class="card" aria-labelledby="tpl-title">
+  <h2 class="card__title" id="tpl-title">Шаблон недели</h2>
+  <form method="post" id="template-form"
+        data-template-confirm="В отмеченные дни будут открыты слоты в указанное время, остальные свободные слоты недели закроются. Записи пациентов не изменятся. Продолжить?">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="template">
+    <input type="hidden" name="week" value="{{ week|date:'Y-m-d' }}">
+    <fieldset class="field" style="border:0;padding:0;margin:0 0 16px">
+      <legend class="field__label">Рабочие дни</legend>
+      <div class="day-checks">
+        {% for d in days %}
+          <label><input type="checkbox" name="days" value="{{ d.date|date:'Y-m-d' }}" {% if d.working %}checked{% endif %} {% if d.past %}disabled{% endif %}> {{ d.short }} {{ d.date|date:"d.m" }}</label>
+        {% endfor %}
+      </div>
+    </fieldset>
+    <div class="template-row">
+      <div class="field">
+        <label class="field__label" for="tpl-start">Время с</label>
+        <select name="start" id="tpl-start" required>
+          {% for t in start_choices %}<option value="{{ t|time:'H:i' }}" {% if t == tpl_start %}selected{% endif %}>{{ t|time:"H:i" }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="field">
+        <label class="field__label" for="tpl-end">Время по</label>
+        <select name="end" id="tpl-end" required>
+          {% for t in end_choices %}<option value="{{ t|time:'H:i' }}" {% if t == tpl_end %}selected{% endif %}>{{ t|time:"H:i" }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="field">
+        <label class="field__label" for="tpl-duration">Длительность приёма</label>
+        <select id="tpl-duration" disabled><option>30 минут</option></select>
+      </div>
+      <button class="btn" type="submit">Применить к неделе</button>
+    </div>
+    <p class="field__help">«С» — от 07:00 до 20:00, «по» — позже «с» и не позже 21:00. Прошедшие дни и слоты с записями не меняются.</p>
+  </form>
+</section>
+
+{# Сетка недели: ячейка — 30 минут (ЛР №3, табл. 1.9) #}
+<section class="card" aria-labelledby="grid-title">
+  <div class="row row--between">
+    <h2 class="card__title" id="grid-title">Слоты недели</h2>
+    <p class="small muted legend mb-0">
+      <span class="legend__item"><span class="legend__swatch" style="background:var(--green-bg);border-color:#a5d6a7"></span>свободно — нажмите, чтобы закрыть</span>
+      <span class="legend__item"><span class="legend__swatch" style="background:#37474f;border-color:#37474f"></span>занято записью</span>
+      <span class="legend__item"><span class="legend__swatch legend__swatch--busy"></span>закрыто — нажмите, чтобы открыть</span>
+    </p>
+  </div>
+  <form method="post" id="cells-form">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="cells">
+    <input type="hidden" name="week" value="{{ week|date:'Y-m-d' }}">
+    <div class="sched-wrap">
+      <table class="sched-grid">
+        <caption class="sr-only">Слоты приёма на неделю {{ week_label }}</caption>
+        <thead>
+          <tr>
+            <th scope="col"><span class="sr-only">Время</span></th>
+            {% for d in days %}<th scope="col" class="{% if d.date == today %}is-today{% elif d.past %}is-past{% endif %}">{{ d.short }}<br>{{ d.date|date:"d.m" }}</th>{% endfor %}
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in rows %}
+          <tr>
+            <th scope="row">{{ row.time|time:"H:i" }}</th>
+            {% for c in row.cells %}
+            <td>
+              {% if c.state == "busy" %}
+                <div class="cell cell--busy{% if c.past %} cell--past{% endif %}" data-busy tabindex="0"
+                     title="Занято: {{ c.patient.full_name }}. Закрыть нельзя — сначала отмените запись в разделе «Записи»">
+                  {{ c.time|time:"H:i" }}<small>{{ c.patient.last_name }}</small>
+                </div>
+              {% else %}
+                <label class="cell cell-toggle" title="{% if c.past %}Время прошло{% elif c.state == 'free' %}Свободно — нажмите, чтобы закрыть{% else %}Закрыто — нажмите, чтобы открыть{% endif %}">
+                  {% if not c.past %}<input type="hidden" name="cell" value="{{ c.key }}">{% endif %}
+                  <input type="checkbox" name="open" value="{{ c.key }}" {% if c.state == "free" %}checked{% endif %} {% if c.past %}disabled{% endif %}
+                         aria-label="{{ c.date|date:'d.m' }} {{ c.time|time:'H:i' }} — открыт для записи">
+                  {{ c.time|time:"H:i" }}
+                  <small class="when-open">свободно</small>
+                  <small class="when-closed">закрыто</small>
+                </label>
+              {% endif %}
+            </td>
+            {% endfor %}
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="sched-actions">
+      <span class="unsaved" id="unsaved-note" role="status" hidden>Есть несохранённые изменения</span>
+      <button class="btn btn--accent" type="submit" id="save-schedule">Сохранить расписание</button>
+    </div>
+  </form>
+</section>
+{% endblock %}
+{% block scripts %}<script src="{% static 'schedule/my_schedule.js' %}" defer></script>{% endblock %}

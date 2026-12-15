@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% load static ui %}
+{% block head %}<link rel="stylesheet" href="{% static 'appointments/appointments.css' %}">{% endblock %}
+{% block content %}
+<div class="row row--between page-head">
+  <div>
+    <h1 class="page-title">Мои записи</h1>
+    <p class="page-subtitle mb-0">Ближайшие записи показаны сверху.</p>
+  </div>
+  {# 1. «Новая запись» открывает список врачей #}
+  <a class="btn btn--accent" href="{% url 'catalog:doctors' %}">Новая запись</a>
+</div>
+
+{% if upcoming or archive %}
+<div class="table-wrap">
+  <table class="table appt-table">
+    <caption class="sr-only">Записи на приём</caption>
+    <thead>
+      <tr>
+        <th scope="col">Дата и время</th>
+        <th scope="col">Врач</th>
+        <th scope="col">Услуга</th>
+        <th scope="col">Статус</th>
+        <th scope="col">Оплата</th>
+        <th scope="col" class="actions"><span class="sr-only">Действия</span></th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for a in upcoming %}{% include "appointments/_my_row.html" %}{% endfor %}
+      {% if archive %}
+        <tr class="group-row"><th colspan="6" scope="rowgroup">Прошедшие и отменённые</th></tr>
+        {% for a in archive %}{% include "appointments/_my_row.html" with archived=True %}{% endfor %}
+      {% endif %}
+    </tbody>
+  </table>
+</div>
+{% if not upcoming %}<p class="muted">Предстоящих записей нет. Нажмите «Новая запись», чтобы выбрать врача.</p>{% endif %}
+{% else %}
+<div class="card empty">
+  <p>У вас пока нет записей.</p>
+  <a class="btn btn--accent" href="{% url 'catalog:doctors' %}">Выбрать врача</a>
+</div>
+{% endif %}
+{% endblock %}

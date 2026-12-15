@@ -1,0 +1,4 @@
+{# Общие ошибки формы (не относящиеся к конкретному полю) #}
+{% if form.non_field_errors %}
+  <div class="alert alert--error" role="alert">{% for e in form.non_field_errors %}<span>{{ e }}</span>{% endfor %}</div>
+{% endif %}

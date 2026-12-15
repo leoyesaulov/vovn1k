@@ -1,0 +1,39 @@
+# Файлы, не попадающие в образ приложения
+
+# Git и служебные каталоги
+.git
+.gitignore
+.dockerignore
+.claude
+.idea
+.vscode
+.DS_Store
+
+# Локальное окружение и секреты (.env передаётся контейнеру через env_file, а не в образ)
+.venv
+venv
+.env
+.env.*
+
+# Кэш Python и результаты тестов
+**/__pycache__
+**/*.pyc
+.pytest_cache
+.coverage
+htmlcov
+
+# Локальные данные и собираемые артефакты (собираются заново при сборке образа)
+db.sqlite3
+staticfiles
+media
+backups
+docs_site/generated
+docs_site/static/reports
+
+# Исходные .docx в корне репозитория (для раздела «Документация» используются reports/*.docx)
+*.docx
+**/~$*
+
+# Файлы развёртывания, не нужные внутри образа
+docker-compose.yml
+README.md

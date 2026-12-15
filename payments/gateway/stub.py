@@ -1,0 +1,42 @@
+"""
+Заглушка платёжного шлюза (ЛР №2, итерация 4: «заглушка, затем шлюз банка»).
+
+Работает детерминированно и без обращения к сети, поэтому используется
+в тестах и на демонстрационном стенде:
+  * карта с номером, оканчивающимся на 0002, отклоняется банком;
+  * карта, оканчивающаяся на 0119, имитирует недоступность шлюза;
+  * остальные корректные карты (например, 4111 1111 1111 1111) проходят успешно.
+Повторный запрос с тем же ключом идемпотентности возвращает прежний результат.
+"""
+from .base import GatewayResult, PaymentGateway
+
+DECLINED_SUFFIX = "0002"
+UNAVAILABLE_SUFFIX = "0119"
+
+DECLINED_MESSAGE = "Карта отклонена банком"
+UNAVAILABLE_MESSAGE = "Платёжный сервис временно недоступен. Повторите попытку позже"
+
+
+class StubGateway(PaymentGateway):
+    mode = "stub"
+
+    def __init__(self):
+        # Результаты операций по ключу идемпотентности (только в памяти процесса)
+        self._operations = {}
+
+    def charge(self, amount, card, description, idempotency_key):
+        if idempotency_key in self._operations:
+            return self._operations[idempotency_key]
+        if card.number.endswith(UNAVAILABLE_SUFFIX):
+            # Недоступность сети не запоминается: следующая попытка может пройти
+            return GatewayResult(ok=False, error=UNAVAILABLE_MESSAGE)
+        if card.number.endswith(DECLINED_SUFFIX):
+            result = GatewayResult(ok=False, error=DECLINED_MESSAGE)
+        else:
+            # Идентификатор операции шлюза совпадает с ключом, назначенным клиникой
+            result = GatewayResult(ok=True, external_id=idempotency_key)
+        self._operations[idempotency_key] = result
+        return result
+
+    def refund(self, external_id, amount):
+        return GatewayResult(ok=True, external_id=external_id)

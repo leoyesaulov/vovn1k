@@ -1,0 +1,50 @@
+/*
+ * Дополнительные стили страниц «Оплата» и «Администратор: записи и оплаты».
+ * Общие компоненты (.card, .segmented, .big-sum, .table, .badge) — в static/css/app.css.
+ */
+
+/* --- Страница «Оплата» ---------------------------------------------------- */
+.pay-fieldset { border: 0; padding: 0; margin: 0 0 16px; min-width: 0; }
+.pay-fieldset legend { padding: 0; }
+.segmented__paid { color: var(--disabled-text) !important; background: var(--disabled-bg); cursor: not-allowed !important; }
+.pay-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.pay-details { display: grid; grid-template-columns: auto 1fr; gap: 4px 16px; margin: 16px 0; }
+.pay-details dt { color: var(--text-muted); }
+.pay-details dd { margin: 0; }
+.pay-secure { display: flex; gap: 8px; align-items: flex-start; }
+.pay-secure svg { flex: none; margin-top: 2px; }
+@media (max-width: 640px) { .pay-row { grid-template-columns: 1fr; gap: 0; } }
+
+/* --- Администратор: записи и оплаты --------------------------------------- */
+.admin-filters .field { min-width: 150px; }
+.admin-filters .field--search { min-width: 220px; flex: 2; }
+.admin-filters .toolbar__buttons { display: flex; gap: 8px; }
+.table td.num { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.table .nowrap { white-space: nowrap; }
+.table .sub { display: block; font-size: 12px; color: var(--text-muted); }
+.row-actions { display: flex; gap: 4px; justify-content: flex-end; align-items: flex-start; }
+.btn--icon[disabled], .btn--icon[aria-disabled="true"] { background: transparent; color: var(--disabled-text); opacity: .6; }
+
+/* Меню значка «Оплата»: «Отметить оплаченной», «Оформить возврат» */
+.pay-menu { position: relative; }
+.pay-menu > summary { list-style: none; }
+.pay-menu > summary::-webkit-details-marker { display: none; }
+.pay-menu__list {
+  min-width: 260px; margin-top: 4px; border: 1px solid var(--grey-bg);
+  background: var(--surface); border-radius: var(--radius-card); box-shadow: var(--shadow-hover);
+  padding: 8px 0; text-align: left; white-space: normal;
+}
+/* На широком экране таблица помещается целиком: меню всплывает поверх строк.
+   На узком обёртка таблицы прокручивается, поэтому меню раскрывается внутри строки. */
+@media (min-width: 1000px) {
+  .admin-table { overflow: visible; }
+  .pay-menu__list { position: absolute; right: 0; top: 100%; z-index: 5; }
+}
+.pay-menu__list form { margin: 0; }
+.pay-menu__list button, .pay-menu__list .pay-menu__note {
+  display: block; width: 100%; padding: 8px 16px; border: 0; background: transparent;
+  font: inherit; text-align: left; color: var(--text); cursor: pointer;
+}
+.pay-menu__list button:hover { background: var(--primary-light); }
+.pay-menu__list .pay-menu__note { color: var(--text-muted); cursor: default; font-size: 12px; }
+.pagination { display: flex; gap: 8px; align-items: center; justify-content: center; margin-top: 24px; flex-wrap: wrap; }

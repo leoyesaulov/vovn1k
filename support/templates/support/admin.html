@@ -1,0 +1,108 @@
+{% extends "base.html" %}
+{% load static ui %}
+{% block title %}Администратор: поддержка{% endblock %}
+{% block head %}<link rel="stylesheet" href="{% static 'support/support.css' %}">{% endblock %}
+{% block container_class %}container--wide{% endblock %}
+{% block header_class %}container--wide{% endblock %}
+{% block footer_class %}container--wide{% endblock %}
+{% block content %}
+<div class="row row--between">
+  <h1 class="page-title">Обращения клиентов</h1>
+  {% if open_count %}<span class="badge badge--red" title="Новые обращения, ещё не взятые в работу">Новых: {{ open_count }}</span>{% endif %}
+</div>
+<p class="page-subtitle">Выберите обращение, ответьте клиенту и установите статус.</p>
+
+<form class="toolbar toolbar--narrow" method="get" action="{% url 'support:admin' %}">
+  <div class="field">
+    <label class="field__label" for="status-filter">Статус</label>
+    <select id="status-filter" name="status" data-autosubmit>
+      {% for value, label in filter_choices %}<option value="{{ value }}" {% if value == status_filter %}selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+  </div>
+  <noscript><button class="btn" type="submit">Показать</button></noscript>
+</form>
+
+<div class="support-layout">
+  {# 1. Список обращений: имя клиента, тема, начало сообщения; новые сверху, красная точка у непрочитанных (ЛР №3, табл. 1.12) #}
+  <nav class="card card--compact ticket-nav" aria-label="Список обращений">
+    {% if tickets %}
+    <ul>
+      {% for t in tickets %}
+      <li>
+        <a class="ticket-nav__item{% if selected and selected.pk == t.pk %} is-active{% endif %}"
+           href="?{% if status_filter %}status={{ status_filter }}&amp;{% endif %}ticket={{ t.pk }}"
+           {% if selected and selected.pk == t.pk %}aria-current="true"{% endif %}>
+          <span class="row row--between">
+            <span class="ticket-nav__name">
+              {% if t.status == "open" %}<span class="unread-dot" title="Не прочитано"></span><span class="sr-only">Новое: </span>{% endif %}
+              {{ t.client.short_name }}
+            </span>
+            {{ t.status|badge }}
+          </span>
+          <span class="small"><strong>{{ t.get_topic_display }}</strong> · {{ t.created_at|date:"d.m.Y H:i" }}</span>
+          <span class="small muted ticket-nav__preview">{{ t.message|truncatechars:80 }}</span>
+        </a>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <div class="empty">Обращений нет.</div>
+    {% endif %}
+  </nav>
+
+  <section aria-live="polite">
+    {% if selected %}
+    <article class="card">
+      <div class="row row--between">
+        <h2 class="card__title">Обращение №{{ selected.pk }} · {{ selected.get_topic_display }}</h2>
+        {{ selected.status|badge }}
+      </div>
+      <dl class="ticket-meta small">
+        <dt>Клиент</dt><dd>{{ selected.client.full_name }}</dd>
+        <dt>Телефон</dt><dd>{% if selected.client.phone %}<a href="tel:{{ selected.client.phone }}">{{ selected.client.phone_display }}</a>{% else %}—{% endif %}</dd>
+        <dt>E-mail</dt><dd><a href="mailto:{{ selected.client.email }}">{{ selected.client.email }}</a></dd>
+        <dt>Создано</dt><dd>{{ selected.created_at|date:"d.m.Y H:i" }}</dd>
+        {% if selected.answered_at %}<dt>Ответ</dt><dd>{{ selected.answered_at|date:"d.m.Y H:i" }}{% if selected.answered_by %}, {{ selected.answered_by.short_name }}{% endif %}</dd>{% endif %}
+      </dl>
+
+      {# 2. Сообщение клиента — только чтение #}
+      <h3>Сообщение клиента</h3>
+      <div class="ticket__message ticket__message--readonly">{{ selected.message|linebreaksbr }}</div>
+
+      {# 3, 5. Ответ клиенту и кнопка «Отправить ответ» (неактивна, пока поле пустое) #}
+      <form class="mt-16" method="post" action="{% url 'support:admin_answer' selected.pk %}" data-guard novalidate>
+        {% csrf_token %}
+        <input type="hidden" name="filter" value="{{ status_filter }}">
+        {% include "includes/form_errors.html" with form=answer_form %}
+        {% include "includes/field.html" with field=answer_form.answer help="От 10 до 1000 символов. Ответ появится у клиента на странице «Поддержка»." %}
+        <button class="btn btn--accent" type="submit">{% if selected.answer %}Обновить ответ{% else %}Отправить ответ{% endif %}</button>
+      </form>
+
+      {# 4. Статус обращения: «Открыто», «В работе», «Закрыто» #}
+      <form class="toolbar mt-16 mb-0" method="post" action="{% url 'support:admin_status' selected.pk %}">
+        {% csrf_token %}
+        <input type="hidden" name="filter" value="{{ status_filter }}">
+        <div class="field">
+          <label class="field__label" for="id_status">Статус обращения</label>
+          <select id="id_status" name="status">
+            {% if selected.status == "answered" %}<option value="" selected disabled>Отвечено</option>{% endif %}
+            {% for value, label in status_choices %}<option value="{{ value }}" {% if value == selected.status %}selected{% endif %}>{{ label }}</option>{% endfor %}
+          </select>
+        </div>
+        <button class="btn btn--outline" type="submit">Сохранить статус</button>
+      </form>
+      {% if selected.status == "open" %}
+      <form class="mt-16" method="post" action="{% url 'support:admin_status' selected.pk %}">
+        {% csrf_token %}
+        <input type="hidden" name="filter" value="{{ status_filter }}">
+        <input type="hidden" name="status" value="in_progress">
+        <button class="btn" type="submit">Взять в работу</button>
+      </form>
+      {% endif %}
+    </article>
+    {% else %}
+    <div class="card empty">Выберите обращение в списке.</div>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

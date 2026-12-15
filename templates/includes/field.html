@@ -1,0 +1,17 @@
+{# Поле формы с подписью, подсказкой и ошибкой рядом с полем. Использование: {% include "includes/field.html" with field=form.email %} #}
+{% if field.field.widget.input_type == "checkbox" %}
+<div class="field{% if field.errors %} field--invalid{% endif %}">
+  <div class="field--check">
+    {{ field }}
+    <label for="{{ field.id_for_label }}">{{ field.label }}{% if field.field.required %} <span class="req" aria-hidden="true">*</span>{% endif %}</label>
+  </div>
+  {% for error in field.errors %}<div class="field__error" id="{{ field.id_for_label }}_error">{{ error }}</div>{% endfor %}
+</div>
+{% else %}
+<div class="field{% if field.errors %} field--invalid{% endif %}">
+  <label class="field__label" for="{{ field.id_for_label }}">{{ field.label }}{% if field.field.required %} <span class="req" aria-hidden="true">*</span>{% endif %}</label>
+  {{ field }}
+  {% if help %}<div class="field__help">{{ help }}</div>{% elif field.help_text %}<div class="field__help">{{ field.help_text }}</div>{% endif %}
+  {% for error in field.errors %}<div class="field__error" id="{{ field.id_for_label }}_error">{{ error }}</div>{% endfor %}
+</div>
+{% endif %}

@@ -1,0 +1,166 @@
+{% extends "base.html" %}
+{% load static ui %}
+{% block title %}Записи и оплаты{% endblock %}
+{% block head %}<link rel="stylesheet" href="{% static 'payments/payments.css' %}">{% endblock %}
+{% block header_class %}container--wide{% endblock %}
+{% block container_class %}container--wide{% endblock %}
+{% block footer_class %}container--wide{% endblock %}
+{% block content %}
+<div class="row row--between">
+  <div>
+    <h1 class="page-title">Записи и оплаты</h1>
+    <p class="page-subtitle">Поиск записей, запись пациента по телефону, отметка оплаты и возвраты.</p>
+  </div>
+  {# 2. Кнопка «Добавить запись» — запись по телефону с выбором пациента #}
+  <a class="btn btn--accent" href="{% url 'payments:admin_appointment_new' %}?next={{ request.get_full_path|urlencode }}">+ Добавить запись</a>
+</div>
+
+<div class="alert alert--warning small" role="note">
+  <span>«Отметить оплаченной» и «Оформить возврат» изменяют финансовые данные. Выполняйте их только после проверки платёжного документа.</span>
+</div>
+
+{# 1. Поиск пациента и фильтры #}
+<form class="toolbar admin-filters" method="get" role="search" aria-label="Фильтры записей">
+  <div class="field field--search">
+    <label class="field__label" for="{{ form.q.id_for_label }}">{{ form.q.label }}</label>
+    {{ form.q }}
+  </div>
+  <div class="field">
+    <label class="field__label" for="{{ form.doctor.id_for_label }}">{{ form.doctor.label }}</label>
+    {{ form.doctor }}
+  </div>
+  <div class="field">
+    <label class="field__label" for="{{ form.status.id_for_label }}">{{ form.status.label }}</label>
+    {{ form.status }}
+  </div>
+  <div class="field">
+    <label class="field__label" for="{{ form.payment.id_for_label }}">{{ form.payment.label }}</label>
+    {{ form.payment }}
+  </div>
+  <div class="field{% if form.date_from.errors %} field--invalid{% endif %}">
+    <label class="field__label" for="{{ form.date_from.id_for_label }}">{{ form.date_from.label }}</label>
+    {{ form.date_from }}
+    {% for e in form.date_from.errors %}<div class="field__error">{{ e }}</div>{% endfor %}
+  </div>
+  <div class="field{% if form.date_to.errors %} field--invalid{% endif %}">
+    <label class="field__label" for="{{ form.date_to.id_for_label }}">{{ form.date_to.label }}</label>
+    {{ form.date_to }}
+    {% for e in form.date_to.errors %}<div class="field__error">{{ e }}</div>{% endfor %}
+  </div>
+  <div class="toolbar__buttons">
+    <button class="btn" type="submit">Найти</button>
+    {% if filtered %}<a class="btn btn--text" href="{% url 'appointments:admin_list' %}">Сбросить</a>{% endif %}
+  </div>
+</form>
+
+{% if rows %}
+<p class="small muted">Найдено записей: {{ page.paginator.count }}</p>
+{# 3. Таблица записей: номер, пациент, врач, дата, услуга, статус, оплата, сумма #}
+<div class="table-wrap admin-table">
+  <table class="table">
+    <thead>
+      <tr>
+        <th scope="col">№</th>
+        <th scope="col">Дата и время</th>
+        <th scope="col">Пациент</th>
+        <th scope="col">Врач</th>
+        <th scope="col">Услуга</th>
+        <th scope="col">Сумма</th>
+        <th scope="col">Статус</th>
+        <th scope="col">Оплата</th>
+        <th scope="col"><span class="sr-only">Действия</span></th>
+      </tr>
+    </thead>
+    <tbody>
+    {% for row in rows %}{% with a=row.appointment %}
+      <tr id="appointment-{{ a.pk }}"{% if a.status == 'cancelled' %} class="is-cancelled"{% endif %}>
+        <td class="num">{{ a.pk }}</td>
+        <td class="num">{{ a.slot.start_at|date:"d.m.Y" }}<span class="sub">{{ a.slot.start_at|time:"H:i" }}</span></td>
+        <td>{{ a.client.full_name }}<span class="sub">{{ a.client.phone_display|default:a.client.email }}</span></td>
+        <td><span class="nowrap">{{ a.slot.doctor.user.short_name }}</span><span class="sub">{{ a.slot.doctor.specialty }}</span></td>
+        <td>{{ a.service.name }}</td>
+        <td class="num">{{ a.price|rub }}</td>
+        <td>{{ a.status|badge }}</td>
+        {# 4. Статус оплаты #}
+        <td>{{ row.payment_state|badge }}{% if row.paid_labels %}<span class="sub">{{ row.paid_labels }}</span>{% endif %}</td>
+        <td>
+          <div class="row-actions">
+            {# 5. Значок «Изменить» #}
+            {% if row.can_edit %}
+              <a class="btn btn--icon" href="{% url 'payments:admin_appointment_edit' a.pk %}?next={{ request.get_full_path|urlencode }}" title="Изменить" aria-label="Изменить запись №{{ a.pk }}">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>
+              </a>
+            {% else %}
+              <span class="btn btn--icon" aria-disabled="true" title="Отменённую запись изменить нельзя">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>
+              </span>
+            {% endif %}
+            {# 6. Значок «Удалить»: для оплаченных недоступен #}
+            {% if row.can_cancel %}
+              <form class="inline-form" method="post" action="{% url 'payments:admin_appointment_cancel' a.pk %}"
+                    data-confirm="Удалить запись №{{ a.pk }} ({{ a.client.short_name }}, {{ a.slot.start_at|date:'d.m.Y H:i' }})? Время освободится.">
+                {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}">
+                <button class="btn btn--icon" type="submit" title="Удалить" aria-label="Удалить запись №{{ a.pk }}">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg>
+                </button>
+              </form>
+            {% else %}
+              <button class="btn btn--icon" type="button" disabled
+                      title="{% if a.status == 'cancelled' %}Запись уже удалена{% else %}Оплаченную запись удалить нельзя — сначала оформите возврат{% endif %}"
+                      aria-label="Удалить запись №{{ a.pk }} (недоступно)">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg>
+              </button>
+            {% endif %}
+            {# 7. Значок «Оплата»: меню «Отметить оплаченной», «Оформить возврат» #}
+            <details class="pay-menu">
+              <summary class="btn btn--icon" title="Оплата" aria-label="Оплата записи №{{ a.pk }}">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></svg>
+              </summary>
+              <div class="pay-menu__list">
+                {% for u in row.unpaid %}
+                  <form method="post" action="{% url 'payments:admin_mark_paid' a.pk %}"
+                        data-confirm="Отметить запись №{{ a.pk }} оплаченной ({{ u.label }}, {{ u.amount|rub }})? Проверьте платёжный документ.">
+                    {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}">
+                    <input type="hidden" name="kind" value="{{ u.kind }}">
+                    <button type="submit">Отметить оплаченной: {{ u.label }} · {{ u.amount|rub }}</button>
+                  </form>
+                {% endfor %}
+                {% for p in row.paid %}
+                  <form method="post" action="{% url 'payments:admin_refund' p.pk %}"
+                        data-confirm="Оформить возврат по записи №{{ a.pk }} ({{ p.get_kind_display|lower }}, {{ p.amount|rub }})?">
+                    {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}">
+                    <button type="submit">Оформить возврат: {{ p.get_kind_display|lower }} · {{ p.amount|rub }}</button>
+                  </form>
+                {% endfor %}
+                {% if not row.unpaid and not row.paid %}<span class="pay-menu__note">Нет доступных действий: запись отменена и не оплачена</span>{% endif %}
+              </div>
+            </details>
+          </div>
+        </td>
+      </tr>
+    {% endwith %}{% endfor %}
+    </tbody>
+  </table>
+</div>
+
+{% if page.has_other_pages %}
+<nav class="pagination" aria-label="Страницы">
+  {% if page.has_previous %}<a class="btn btn--outline btn--small" href="{% querystring page=page.previous_page_number %}">← Назад</a>{% endif %}
+  <span class="muted">Страница {{ page.number }} из {{ page.paginator.num_pages }}</span>
+  {% if page.has_next %}<a class="btn btn--outline btn--small" href="{% querystring page=page.next_page_number %}">Вперёд →</a>{% endif %}
+</nav>
+{% endif %}
+{% else %}
+<div class="card empty">{% if filtered %}Записи не найдены. Измените условия поиска.{% else %}Записей пока нет.{% endif %}</div>
+{% endif %}
+{% endblock %}
+{% block scripts %}
+<script>
+  // Открыто только одно меню «Оплата»; щелчок вне меню закрывает его
+  document.addEventListener("click", function (event) {
+    document.querySelectorAll("details.pay-menu[open]").forEach(function (menu) {
+      if (!menu.contains(event.target)) menu.removeAttribute("open");
+    });
+  });
+</script>
+{% endblock %}
