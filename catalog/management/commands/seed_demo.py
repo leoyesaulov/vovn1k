@@ -2,8 +2,9 @@
 Команда `seed_demo` — заполнение системы демонстрационными данными.
 
 Создаёт справочники (специальности, услуги с ценами), врачей с учётными
-записями, администратора клиники, демо-клиента, расписание врачей на
-горизонт записи (60 дней) и несколько демонстрационных записей на приём.
+записями, администратора клиники, системного администратора (панель Django),
+демо-клиента, расписание врачей на горизонт записи (60 дней) и несколько
+демонстрационных записей на приём.
 
 Команда идемпотентна: повторный запуск не создаёт дубликатов.
 Существующие объекты ищутся по естественным ключам (название, e-mail) и не
@@ -14,7 +15,8 @@
 
 Пароль демо-учётных записей берётся из параметра --password, иначе из
 переменной окружения DEMO_PASSWORD; если не задан ни один — генерируется
-случайный и выводится в консоль.
+случайный и выводится в консоль. Опубликованный в README пример пароля
+(Medline2026) допускается только в режиме отладки (DJANGO_DEBUG=1).
 """
 import os
 import secrets
@@ -36,7 +38,7 @@ from audit.models import AuditEvent
 from catalog.models import Doctor, Service, Specialty
 from payments.models import Payment
 from schedule.models import Slot
-from schedule.services import generate_slots
+from schedule.services import generate_slots, horizon_date
 from support.models import Ticket
 
 # --- Справочник специальностей ---------------------------------------------
@@ -185,6 +187,15 @@ ADMIN = {
     "middle_name": "Викторовна",
 }
 
+# Системный администратор — единственная демо-учётная запись с доступом к /django-admin/.
+# Администратор клиники (ADMIN) работает только в интерфейсе системы.
+SYSADMIN = {
+    "email": "sysadmin@medline.local",
+    "last_name": "Системный",
+    "first_name": "Администратор",
+    "middle_name": "",
+}
+
 CLIENT = {
     "email": "client@medline.local",
     "last_name": "Соколов",
@@ -200,7 +211,10 @@ DEMO_APPOINTMENTS = [
     ("volkova@medline.local", "Профессиональная гигиена полости рта", 9, False, ""),
 ]
 
-DEMO_EMAILS = [ADMIN["email"], CLIENT["email"]] + [d["email"] for d in DOCTORS]
+DEMO_EMAILS = [ADMIN["email"], SYSADMIN["email"], CLIENT["email"]] + [d["email"] for d in DOCTORS]
+
+# Пример пароля из README: известен всем, поэтому вне режима отладки запрещён
+SAMPLE_PASSWORD = "Medline2026"
 
 
 def generate_password(length=12):
@@ -224,7 +238,8 @@ class Command(BaseCommand):
             "--days",
             type=int,
             default=settings.BOOKING_HORIZON_DAYS,
-            help="На сколько дней вперёд построить расписание врачей (по умолчанию — горизонт записи).",
+            help="На сколько дней вперёд построить расписание врачей "
+            "(по умолчанию и не более чем — горизонт записи).",
         )
         parser.add_argument(
             "--reset",
@@ -245,6 +260,7 @@ class Command(BaseCommand):
             specialties = self._seed_specialties()
             services = self._seed_services()
             self._seed_admin(password)
+            self._seed_sysadmin(password)
             client = self._seed_client(password)
             doctors = self._seed_doctors(password, specialties, services)
             self._seed_slots(doctors, options["days"])
@@ -260,6 +276,12 @@ class Command(BaseCommand):
             password, source = os.environ["DEMO_PASSWORD"], "переменную окружения DEMO_PASSWORD"
         else:
             password, source = generate_password(), None
+        if password == SAMPLE_PASSWORD and not settings.DEBUG:
+            raise CommandError(
+                f"Пароль {SAMPLE_PASSWORD} опубликован в README и допустим только в режиме отладки "
+                "(DJANGO_DEBUG=1). Задайте собственный DEMO_PASSWORD или оставьте его пустым — "
+                "тогда пароль будет сгенерирован."
+            )
         try:
             password_validation.validate_password(password)
         except ValidationError as exc:
@@ -326,9 +348,9 @@ class Command(BaseCommand):
         if user is not None:
             return user
         role = fields.pop("role")
-        if role == User.Role.ADMIN:
-            # Администратор клиники получает доступ и к панели Django (/django-admin/)
-            user = User.objects.create_superuser(email, password, **fields)
+        if fields.pop("superuser", False):
+            # Только системный администратор получает доступ к панели Django (/django-admin/)
+            user = User.objects.create_superuser(email, password, role=role, **fields)
         else:
             user = User.objects.create_user(email, password, role=role, **fields)
         self.stats["users"] += 1
@@ -336,8 +358,15 @@ class Command(BaseCommand):
         return user
 
     def _seed_admin(self, password):
+        # Администратор клиники — обычная учётная запись с ролью admin, без is_staff/is_superuser.
+        # Уже существующая учётная запись (в том числе созданная прежними версиями
+        # команды как суперпользователь) не изменяется.
         User = get_user_model()
         return self._get_or_create_user(password, role=User.Role.ADMIN, **ADMIN)
+
+    def _seed_sysadmin(self, password):
+        User = get_user_model()
+        return self._get_or_create_user(password, role=User.Role.ADMIN, superuser=True, **SYSADMIN)
 
     def _seed_client(self, password):
         User = get_user_model()
@@ -377,12 +406,15 @@ class Command(BaseCommand):
     # --- Расписание --------------------------------------------------------
     def _seed_slots(self, doctors, days):
         """
-        Строит слоты по графику врача на `days` дней вперёд, начиная с сегодняшнего.
+        Строит слоты по графику врача на `days` дней вперёд, начиная с сегодняшнего,
+        но не дальше горизонта записи (последний доступный для записи день включается).
+        Слоты сегодняшнего дня, которые уже начались, не создаются.
         Дни, на которые у врача уже есть расписание, не трогаются: продлевается
         только период после последнего существующего слота.
         """
         today = timezone.localdate()
-        last_day = today + timedelta(days=days - 1)
+        now = timezone.now()
+        last_day = min(horizon_date(), today + timedelta(days=days))
         for doctor, data in doctors:
             last_slot = doctor.slots.aggregate(last=Max("start_at"))["last"]
             day = today
@@ -392,7 +424,7 @@ class Command(BaseCommand):
                 hours = data["schedule"].get(day.weekday())
                 if hours:
                     start, end = (time.fromisoformat(h) for h in hours)
-                    self.stats["slots"] += generate_slots(doctor, day, start, end)
+                    self.stats["slots"] += generate_slots(doctor, day, start, end, not_before=now)
                 day += timedelta(days=1)
 
     # --- Демонстрационные записи ------------------------------------------
@@ -445,6 +477,7 @@ class Command(BaseCommand):
         )
         self.stdout.write("Демонстрационные учётные записи:")
         self.stdout.write(f"  администратор: {ADMIN['email']}")
+        self.stdout.write(f"  сисадмин:      {SYSADMIN['email']} (панель Django /django-admin/)")
         self.stdout.write(f"  клиент:        {CLIENT['email']} (телефон {CLIENT['phone']})")
         for data in DOCTORS:
             self.stdout.write(f"  врач:          {data['email']} ({data['specialty'].lower()})")

@@ -6,6 +6,7 @@ from django.contrib.auth import authenticate, password_validation
 from django.utils import timezone
 
 from .models import User, normalize_phone
+from .throttle import THROTTLE_MESSAGE
 
 NAME_RE = re.compile(r"^[A-Za-zА-Яа-яЁё][A-Za-zА-Яа-яЁё\- ]{1,49}$")
 
@@ -57,15 +58,22 @@ class RegistrationForm(forms.Form):
             raise forms.ValidationError("Этот e-mail уже зарегистрирован.")
         return email
 
-    def clean_password(self):
-        password = self.cleaned_data["password"]
-        # Правила ЛР №3 (табл. 1.1) заданы в AUTH_PASSWORD_VALIDATORS: 8–32 символа, буква и цифра
-        password_validation.validate_password(password)
-        return password
-
     def clean(self):
         data = super().clean()
-        if data.get("password") and data.get("password2") and data["password"] != data["password2"]:
+        password = data.get("password")
+        if password:
+            # Правила ЛР №3 (табл. 1.1) и проверки Django заданы в AUTH_PASSWORD_VALIDATORS:
+            # 8–32 символа, буква и цифра; не распространённый; не похож на e-mail и ФИО
+            candidate = User(
+                email=data.get("email") or "",
+                last_name=data.get("last_name") or "",
+                first_name=data.get("first_name") or "",
+            )
+            try:
+                password_validation.validate_password(password, candidate)
+            except forms.ValidationError as exc:
+                self.add_error("password", exc)
+        if password and data.get("password2") and password != data["password2"]:
             self.add_error("password2", "Пароли не совпадают")
         return data
 
@@ -93,13 +101,18 @@ class LoginForm(forms.Form):
 
     error_text = "Неверный логин или пароль"
 
-    def __init__(self, request=None, *args, **kwargs):
+    def __init__(self, request=None, *args, throttled=False, **kwargs):
         self.request = request
         self.user = None
+        # Лимит неудачных попыток превышен — пароль не проверяется (accounts.throttle)
+        self.throttled = throttled
         super().__init__(*args, **kwargs)
 
     def clean(self):
         data = super().clean()
+        if self.throttled:
+            self.error_text = THROTTLE_MESSAGE
+            raise forms.ValidationError(THROTTLE_MESSAGE, code="throttled")
         if self.errors:
             return data
         self.user = authenticate(self.request, username=data["login"], password=data["password"])

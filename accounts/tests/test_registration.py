@@ -15,8 +15,8 @@ VALID = {
     "first_name": "Иван",
     "phone": "9001234567",
     "email": "ivanov@mail.test",
-    "password": "Test1234",
-    "password2": "Test1234",
+    "password": "Rk7vNp2m",
+    "password2": "Rk7vNp2m",
     "consent_pd": "on",
 }
 
@@ -59,15 +59,15 @@ class TC01RegistrationTests(TestCase):
         self.assertTrue(user.consent_pd)
         self.assertIsNotNone(user.consent_at)
         # Пароль хранится только в виде хэша
-        self.assertNotEqual(user.password, "Test1234")
+        self.assertNotEqual(user.password, "Rk7vNp2m")
         self.assertTrue(user.password.startswith("pbkdf2_sha256$"))
-        self.assertTrue(user.check_password("Test1234"))
+        self.assertTrue(user.check_password("Rk7vNp2m"))
         # Событие регистрации попало в журнал
         self.assertTrue(AuditEvent.objects.filter(action="auth.register", user=user).exists())
 
     def test_login_after_registration_opens_my_appointments(self):
         self.client.post(reverse("accounts:register"), VALID)
-        response = self.client.post(reverse("accounts:login"), {"login": "ivanov@mail.test", "password": "Test1234"})
+        response = self.client.post(reverse("accounts:login"), {"login": "ivanov@mail.test", "password": "Rk7vNp2m"})
         # Шаг 8: открыта страница «Мои записи»
         self.assertRedirects(response, reverse("appointments:my"), fetch_redirect_response=False)
 
@@ -176,8 +176,9 @@ class TC02RegistrationBoundaryTests(TestCase):
         self.assert_rejected("password", data(password="Abcdefgh", password2="Abcdefgh"), "одну букву и одну цифру")
 
     def test_password_mismatch(self):
-        # Шаг 2: Test1234 / Test1235 → «Пароли не совпадают»
-        self.assert_rejected("password2", data(password="Test1234", password2="Test1235"), "Пароли не совпадают")
+        # Шаг 2: два разных пароля → «Пароли не совпадают»
+        # (в ЛР №4 — Test1234 / Test1235; Test1234 теперь отклоняется как распространённый)
+        self.assert_rejected("password2", data(password="Rk7vNp2m", password2="Rk7vNp2n"), "Пароли не совпадают")
 
     # --- Согласие на обработку ПДн ---
 

@@ -1,5 +1,11 @@
 """Платежи по записям (таблица payments). Данные карты в БД не хранятся."""
+from datetime import timedelta
+
 from django.db import models
+from django.utils import timezone
+
+#: Платёж «Не оплачена» старше этого срока считается зависшим (обращение к банку прервано)
+STALE_PENDING = timedelta(minutes=10)
 
 
 class Payment(models.Model):
@@ -14,6 +20,8 @@ class Payment(models.Model):
         PAID = "paid", "Оплачена"
         ERROR = "error", "Ошибка"
         REFUNDED = "refunded", "Возврат"
+        # Банк не подтвердил результат (тайм-аут, обрыв связи): деньги могли быть списаны
+        UNKNOWN = "unknown", "Требует проверки"
 
     appointment = models.ForeignKey(
         "appointments.Appointment", on_delete=models.PROTECT, related_name="payments", verbose_name="Запись"
@@ -23,6 +31,8 @@ class Payment(models.Model):
     status = models.CharField("Статус", max_length=10, choices=Status.choices, default=Status.PENDING)
     # Уникальный идентификатор операции — защита от двойной оплаты
     external_id = models.CharField("Идентификатор операции", max_length=64, unique=True)
+    # Идентификатор операции в банке (нужен для возврата); пуст у оплат в кассе
+    gateway_id = models.CharField("Идентификатор операции банка", max_length=64, blank=True)
     card_last4 = models.CharField("Последние 4 цифры карты", max_length=4, blank=True)
     created_at = models.DateTimeField("Создан", auto_now_add=True)
     updated_at = models.DateTimeField("Изменён", auto_now=True)
@@ -43,3 +53,16 @@ class Payment(models.Model):
 
     def __str__(self):
         return f"Платёж {self.external_id} ({self.get_status_display()})"
+
+    @property
+    def needs_check(self):
+        """
+        Результат операции неизвестен: банк не подтвердил его («Требует проверки»)
+        или процесс прервался во время обращения к банку и платёж завис «Не оплачена».
+        Такой платёж разбирает администратор после сверки с банком.
+        """
+        if self.status == self.Status.UNKNOWN:
+            return True
+        return self.status == self.Status.PENDING and self.updated_at is not None and (
+            timezone.now() - self.updated_at > STALE_PENDING
+        )

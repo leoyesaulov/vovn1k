@@ -1,15 +1,33 @@
 """Запись событий в журнал. Вызывается из сервисного слоя других модулей."""
+import ipaddress
+
 from .models import AuditEvent
 
 
+def _valid_ip(value):
+    """Строка с корректным IPv4/IPv6-адресом или None."""
+    value = (value or "").strip()
+    if not value:
+        return None
+    try:
+        return str(ipaddress.ip_address(value))
+    except ValueError:
+        return None
+
+
 def client_ip(request):
-    """IP клиента с учётом заголовка обратного прокси nginx."""
+    """
+    IP клиента с учётом заголовка обратного прокси nginx.
+
+    Берётся первый адрес из X-Forwarded-For, если это корректный IP-адрес;
+    иначе — REMOTE_ADDR (тоже с проверкой), иначе None. Мусор в заголовке
+    не должен приводить к ошибке БД при записи в поле GenericIPAddressField.
+    """
     if request is None:
         return None
     forwarded = request.META.get("HTTP_X_FORWARDED_FOR", "")
-    if forwarded:
-        return forwarded.split(",")[0].strip() or None
-    return request.META.get("REMOTE_ADDR") or None
+    ip = _valid_ip(forwarded.split(",")[0]) if forwarded else None
+    return ip or _valid_ip(request.META.get("REMOTE_ADDR"))
 
 
 def log(user, action, obj="", request=None):

@@ -15,7 +15,8 @@
    * подписи «Рисунок N – …», «Таблица N – …» получают отдельный класс.
 2. Рисунки сохраняются файлами в docs_site/static/reports/<slug>/img-N.<ext>
    и подключаются по адресу статики (а не base64 внутри HTML).
-3. Из готового HTML удаляются пустые абзацы, заголовкам присваиваются якоря
+3. В готовом HTML ссылки с недопустимой схемой (javascript:, data: и т. п.)
+   заменяются на «#», удаляются пустые абзацы, заголовкам присваиваются якоря
    sec-1, sec-2, …, а оглавление (уровни 1–3) сохраняется в JSON.
 
 Заголовки документа сдвигаются на один уровень вниз (h1 → h2 и т. д.),
@@ -41,7 +42,7 @@ from mammoth import documents, transforms
 from .reports import DEFAULT_STATIC_DIR
 
 # Версия алгоритма: при её изменении все отчёты пересобираются заново
-BUILDER_VERSION = 4
+BUILDER_VERSION = 5
 
 # Карта стилей mammoth. Собственные стили medline-* назначает _DocumentTransform.
 STYLE_MAP = r"""
@@ -108,6 +109,13 @@ LIST_TAG_RE = re.compile(r"<(/?)(ol|ul|li|h[2-5])\b[^>]*>")
 FORMULA_TABLE_RE = re.compile(
     r"<table><tr><td>((?:(?!</td>).)*)</td><td><p>\((\d+)\)</p></td></tr></table>", re.S
 )
+# Атрибут href в готовом HTML (mammoth пишет значения в двойных кавычках,
+# экранируя &, <, >, ")
+HREF_ATTR_RE = re.compile(r"(\shref\s*=\s*)([\"'])(.*?)\2", re.IGNORECASE | re.S)
+# Схема URL в начале адреса: «javascript:», «data:» и т. п.
+URL_SCHEME_RE = re.compile(r"^([a-z][a-z0-9+.\-]*):")
+# Разрешённые схемы ссылок; ссылки без схемы (относительные и «#якорь») допускаются
+SAFE_URL_SCHEMES = {"http", "https", "mailto"}
 
 
 # --- Вспомогательные функции разбора документа ---------------------------
@@ -310,9 +318,43 @@ class _ImageWriter:
 
 
 # --- Постобработка HTML -----------------------------------------------------
+def _is_safe_href(value):
+    """
+    Ссылка безопасна, если это http(s):, mailto:, якорь «#…» или относительный адрес.
+
+    Значение сначала раскодируется (&amp;, &#x09;, &colon; …), затем из него
+    удаляются пробельные и управляющие символы и регистр приводится к нижнему:
+    браузер точно так же игнорирует их, поэтому « jav\tascript:» — это javascript:.
+    """
+    cleaned = "".join(
+        ch for ch in html.unescape(value)
+        if not (ord(ch) <= 0x20 or 0x7F <= ord(ch) <= 0x9F or ch.isspace())
+    ).lower()
+    scheme = URL_SCHEME_RE.match(cleaned)
+    return scheme is None or scheme.group(1) in SAFE_URL_SCHEMES
+
+
+def sanitize_links(body):
+    """
+    Заменяет на «#» адреса ссылок с недопустимой схемой (javascript:, data:,
+    vbscript:, file: …). Гиперссылка в .docx может указывать на что угодно,
+    а HTML отчёта выводится на сайте без экранирования.
+    """
+    def replace(match):
+        prefix, quote, value = match.groups()
+        if _is_safe_href(value):
+            return match.group(0)
+        return f"{prefix}{quote}#{quote}"
+
+    return HREF_ATTR_RE.sub(replace, body)
+
+
 def _postprocess(raw_html):
-    """Удаляет пустые абзацы, расставляет якоря заголовков и собирает оглавление."""
-    parts = PRE_RE.split(raw_html)
+    """
+    Обезвреживает ссылки, удаляет пустые абзацы, расставляет якоря заголовков
+    и собирает оглавление.
+    """
+    parts = PRE_RE.split(sanitize_links(raw_html))
     for position in range(0, len(parts), 2):  # чётные части — вне <pre>
         part = parts[position].replace("\t", " ")
         parts[position] = EMPTY_PARAGRAPH_RE.sub("", part)

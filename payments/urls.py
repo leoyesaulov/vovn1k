@@ -19,6 +19,8 @@ urlpatterns = [
     # Администратор: значок «Оплата» — «Отметить оплаченной», «Оформить возврат»
     path("admin/appointments/<int:appointment_id>/mark-paid/", views.admin_mark_paid, name="admin_mark_paid"),
     path("admin/payments/<int:payment_id>/refund/", views.admin_refund, name="admin_refund"),
+    # Администратор: платёж «Требует проверки» — «Списание подтверждено» / «Не списано»
+    path("admin/payments/<int:payment_id>/resolve/", views.admin_resolve, name="admin_resolve"),
     # Администратор: управление записями
     path("admin/appointments/new/", views_admin.appointment_new, name="admin_appointment_new"),
     path("admin/appointments/<int:pk>/edit/", views_admin.appointment_edit, name="admin_appointment_edit"),

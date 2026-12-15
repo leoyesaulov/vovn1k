@@ -11,6 +11,11 @@ from audit import services as audit
 
 from .models import Ticket
 
+
+class TicketError(Exception):
+    """Нарушение правила работы с обращением; текст показывается администратору."""
+
+
 # Клиент видит три статуса: «Открыто», «Отвечено», «Закрыто» (руководство пользователя, табл. 3).
 # Обращение «В работе» для клиента остаётся открытым.
 CLIENT_STATUS = {
@@ -52,8 +57,17 @@ def close_by_client(ticket, client, request=None):
 
 @transaction.atomic
 def answer_ticket(ticket, admin, text, request=None):
-    """Администратор отвечает на обращение (операция 11): статус «Отвечено»."""
+    """
+    Администратор отвечает на обращение (операция 11): статус «Отвечено».
+
+    На закрытое обращение ответить нельзя: ответ перевёл бы его обратно
+    в «Отвечено», хотя клиент или администратор его уже закрыли.
+    """
     ticket = Ticket.objects.select_for_update().get(pk=ticket.pk)
+    if ticket.status == Ticket.Status.CLOSED:
+        raise TicketError(
+            f"Обращение №{ticket.pk} закрыто — ответ не отправлен. Чтобы ответить, сначала откройте его повторно."
+        )
     ticket.answer = text
     ticket.answered_by = admin
     ticket.answered_at = timezone.now()

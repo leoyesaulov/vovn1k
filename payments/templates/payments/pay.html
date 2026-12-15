@@ -7,7 +7,7 @@
 <h1 class="page-title">Оплата записи №{{ appointment.pk }}</h1>
 <p class="page-subtitle">{{ doctor.full_name }} · {{ doctor.specialty }} · {{ appointment.slot.start_at|date:"d.m.Y" }}, {{ appointment.slot.start_at|time:"H:i" }}</p>
 
-<form method="post" novalidate data-guard id="pay-form" class="grid-2" autocomplete="on">
+<form method="post" novalidate data-guard id="pay-form" class="grid-2" autocomplete="off">
   {% csrf_token %}
   {{ form.operation_id }}
   <div class="card">
@@ -57,8 +57,11 @@
       <dt>Услуга</dt><dd>{{ appointment.service.name }}</dd>
       <dt>Врач</dt><dd>{{ doctor.full_name }}</dd>
       <dt>Дата и время</dt><dd>{{ appointment.slot.start_at|date:"d.m.Y" }}, {{ appointment.slot.start_at|time:"H:i" }}</dd>
-      <dt>Статус оплаты</dt><dd>{% if appointment.is_paid %}{{ "paid"|badge }}{% else %}{{ "unpaid"|badge }}{% endif %}</dd>
+      <dt>Статус оплаты</dt><dd>{% if appointment.is_paid %}{{ "paid"|badge }}{% elif awaiting_check %}{{ "unknown"|badge }}{% else %}{{ "unpaid"|badge }}{% endif %}</dd>
     </dl>
+    {% if awaiting_check %}
+    <div class="alert alert--warning small" role="note"><span>Банк не подтвердил результат предыдущей оплаты. Не оплачивайте повторно: администратор проверит списание и обновит статус.</span></div>
+    {% endif %}
     <p class="small muted pay-secure">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
       Данные карты передаются платёжному шлюзу по защищённому соединению и в системе клиники не сохраняются. Код CVC никому не сообщайте.

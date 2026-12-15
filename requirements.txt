@@ -1,6 +1,8 @@
 # Зависимости приложения «МедЛайн»
+# Точные версии для сборки образа — в requirements.lock (pip install ... -c requirements.lock).
 Django>=5.2,<5.3
 psycopg[binary]>=3.2,<4
 gunicorn>=23,<24
-mammoth>=1.8,<2
+# 1.11+: mammoth по умолчанию не читает внешние файлы, на которые ссылается .docx
+mammoth>=1.11,<2
 Pillow>=11,<13

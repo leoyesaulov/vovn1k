@@ -7,6 +7,7 @@ from django.views.decorators.http import require_POST
 
 from audit import services as audit
 
+from . import throttle
 from .forms import LoginForm, RegistrationForm
 
 # Раздел, который открывается после входа, по роли (ЛР №3, карта навигации, п. 2)
@@ -35,14 +36,25 @@ def register(request):
 
 def login_view(request):
     next_url = request.POST.get("next") or request.GET.get("next") or ""
-    form = LoginForm(request, request.POST or None)
-    if request.method == "POST":
-        if form.is_valid():
-            login(request, form.user)
-            audit.log(form.user, "auth.login", form.user, request)
-            safe = url_has_allowed_host_and_scheme(next_url, {request.get_host()}, request.is_secure())
-            return redirect(next_url if safe and next_url else home_url(form.user))
-        audit.log(None, "auth.login_failed", (request.POST.get("login") or "")[:100], request)
+    if request.method != "POST":
+        form = LoginForm(request)
+        return render(request, "accounts/login.html", {"form": form, "next": next_url})
+
+    # В журнал и в счётчик попыток попадает только нормализованный e-mail или телефон:
+    # если в поле логина по ошибке введён пароль, он не сохранится в журнале
+    login_key = throttle.normalize_login(request.POST.get("login"))
+    logged_login = login_key or throttle.UNKNOWN_LOGIN
+    throttled = throttle.is_throttled(login_key, audit.client_ip(request))
+    form = LoginForm(request, request.POST, throttled=throttled)
+    if form.is_valid():
+        login(request, form.user)
+        audit.log(form.user, "auth.login", form.user, request)
+        safe = url_has_allowed_host_and_scheme(next_url, {request.get_host()}, request.is_secure())
+        return redirect(next_url if safe and next_url else home_url(form.user))
+    if throttled:
+        audit.log(None, throttle.THROTTLED_ACTION, logged_login, request)
+    else:
+        audit.log(None, throttle.FAILED_ACTION, logged_login, request)
     return render(request, "accounts/login.html", {"form": form, "next": next_url})
 
 

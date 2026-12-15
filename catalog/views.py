@@ -2,6 +2,8 @@
 from django.db.models import Q
 from django.shortcuts import render
 
+from core.utils import parse_pk
+
 from .models import Doctor, Specialty
 
 
@@ -14,8 +16,9 @@ def doctors(request):
         items = items.filter(
             Q(user__last_name__icontains=word) | Q(user__first_name__icontains=word) | Q(user__middle_name__icontains=word)
         )
-    if specialty_id.isdigit():
-        items = items.filter(specialty_id=int(specialty_id))
+    specialty_pk = parse_pk(specialty_id)
+    if specialty_pk is not None:
+        items = items.filter(specialty_id=specialty_pk)
     context = {
         "doctors": items,
         "specialties": Specialty.objects.all(),

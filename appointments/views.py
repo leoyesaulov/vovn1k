@@ -19,6 +19,7 @@ from django.views.decorators.http import require_GET, require_POST
 
 from accounts.decorators import role_required
 from catalog.models import Doctor
+from core.utils import parse_pk
 from schedule import services as schedule
 from schedule.models import Slot
 from schedule.views import BOOKING_DRAFT_KEY
@@ -67,8 +68,9 @@ def my(request):
     )
     for a in items:
         a.can_edit = a.is_active and a.slot.start_at >= now
-        a.can_delete = a.is_active and a.slot.start_at >= now and not any(p.status == "paid" for p in a.payments.all())
-        a.can_pay = a.is_active and not a.is_paid
+        a.can_delete = a.is_active and a.slot.start_at >= now and not a.is_paid
+        # «Оплатить» ведёт к оплате услуги (на странице оплаты можно выбрать и приём)
+        a.can_pay = a.is_active and not a.is_service_paid
     return render(request, "appointments/my.html", {
         "title": "Мои записи",
         "upcoming": upcoming,
@@ -85,23 +87,23 @@ def new(request):
         return _save_booking(request, None)
 
     initial = {}
-    slot_id = request.GET.get("slot") or ""
-    service_id = request.GET.get("service") or ""
-    doctor_id = request.GET.get("doctor") or ""
-    slot = Slot.objects.select_related("doctor").filter(pk=int(slot_id)).first() if slot_id.isdigit() else None
+    slot_id = parse_pk(request.GET.get("slot"))
+    service_id = parse_pk(request.GET.get("service"))
+    doctor_id = parse_pk(request.GET.get("doctor"))
+    slot = Slot.objects.select_related("doctor").filter(pk=slot_id).first() if slot_id is not None else None
     if slot is not None:
         initial.update(doctor=slot.doctor_id, date=timezone.localtime(slot.start_at).date())
         if services.is_free(slot):
             initial["slot"] = slot.pk
         else:
             messages.warning(request, "Выбранное время уже занято. Выберите другое свободное время.")
-    elif doctor_id.isdigit():
-        initial["doctor"] = int(doctor_id)
+    elif doctor_id is not None:
+        initial["doctor"] = doctor_id
     date = schedule.parse_date(request.GET.get("date"))
     if date and "date" not in initial:
         initial["date"] = date
-    if service_id.isdigit():
-        initial["service"] = int(service_id)
+    if service_id is not None:
+        initial["service"] = service_id
     # Комментарий, введённый на странице расписания, хранится в сессии
     draft = request.session.get(BOOKING_DRAFT_KEY)
     if draft and slot is not None and draft.get("slot") == slot.pk:
@@ -173,7 +175,7 @@ def _save_booking(request, appt):
 
 
 def _render_booking(request, form, appt, alternatives=None):
-    paid = appt is not None and appt.payments.filter(status="paid").exists()
+    paid = appt is not None and appt.is_paid
     return render(request, "appointments/form.html", {
         "title": "Изменение записи" if appt else "Запись на приём",
         "form": form,
@@ -238,10 +240,8 @@ def options(request):
     JSON для зависимых списков формы: услуги врача, свободное время на дату
     и ближайшие даты со свободным временем. Данные те же, что на странице расписания.
     """
-    doctor_id = request.GET.get("doctor") or ""
-    doctor = (
-        Doctor.objects.filter(pk=int(doctor_id), user__is_active=True).first() if doctor_id.isdigit() else None
-    )
+    doctor_id = parse_pk(request.GET.get("doctor"))
+    doctor = Doctor.objects.filter(pk=doctor_id, user__is_active=True).first() if doctor_id is not None else None
     if doctor is None:
         return JsonResponse({"services": [], "slots": [], "dates": []})
     day = schedule.parse_date(request.GET.get("date"))
@@ -285,6 +285,7 @@ def doctor_list(request):
     qs = (
         Appointment.objects.filter(slot__doctor=doctor)
         .select_related("client", "service", "slot")
+        .prefetch_related("payments")
         .order_by("slot__start_at")
     )
     if scope == "upcoming":
@@ -303,6 +304,8 @@ def doctor_list(request):
     items = list(qs)
     for a in items:
         a.can_manage = a.is_active and a.slot.start_at >= now
+        # Оплаченную запись отменяет только администратор, оформив возврат
+        a.can_cancel = a.can_manage and not a.is_paid
     return render(request, "appointments/doctor_list.html", {
         "title": "Врач: записи",
         "doctor": doctor,
@@ -389,6 +392,12 @@ def doctor_cancel(request, pk):
     elif appt.slot.start_at < timezone.now():
         messages.error(request, "Прошедшую запись отменить нельзя.")
     else:
-        services.cancel(appt, request.user, request)
-        messages.success(request, f"Запись {appt.client.short_name} на {_when(appt.slot)} отменена, время освободилось.")
+        try:
+            services.cancel(appt, request.user, request)
+        except services.BookingError as exc:
+            messages.error(request, f"Запись {appt.client.short_name} на {_when(appt.slot)} не отменена. {exc}.")
+        else:
+            messages.success(
+                request, f"Запись {appt.client.short_name} на {_when(appt.slot)} отменена, время освободилось."
+            )
     return redirect(_doctor_back_url(request, appt))

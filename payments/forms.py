@@ -2,6 +2,7 @@
 Форма страницы «Оплата» (ЛР №3, табл. 1.7; руководство пользователя, операция 6).
 
 Проверки повторяются на сервере независимо от проверок в браузере.
+Поля карты помечены autocomplete="off": браузер не предлагает сохранить номер и CVC.
 По итогам юзабилити-тестирования (ЛР №6, TC-06) срок действия принимается
 в формате ММ/ГГ и, для удобства, ММ/ГГГГ (приводится к ММ/ГГ), а в подсказке
 и в тексте ошибки указывается ожидаемый формат.
@@ -64,7 +65,7 @@ class PaymentForm(forms.Form):
         label="Номер карты",
         help_text="16 цифр, пробелы ставятся сами",
         widget=forms.TextInput(attrs={
-            "data-mask": "card", "inputmode": "numeric", "autocomplete": "cc-number",
+            "data-mask": "card", "inputmode": "numeric", "autocomplete": "off",
             "maxlength": "19", "placeholder": "0000 0000 0000 0000", "data-card": "",
         }),
     )
@@ -72,7 +73,7 @@ class PaymentForm(forms.Form):
         label="Срок действия",
         help_text=EXPIRY_HINT,
         widget=forms.TextInput(attrs={
-            "data-expiry": "", "inputmode": "numeric", "autocomplete": "cc-exp",
+            "data-expiry": "", "inputmode": "numeric", "autocomplete": "off",
             "maxlength": "7", "placeholder": "ММ/ГГ",
         }),
     )
@@ -80,14 +81,14 @@ class PaymentForm(forms.Form):
         label="CVC",
         help_text="3 цифры на обороте карты",
         widget=forms.PasswordInput(attrs={
-            "data-mask": "digits", "inputmode": "numeric", "autocomplete": "cc-csc",
+            "data-mask": "digits", "inputmode": "numeric", "autocomplete": "off",
             "maxlength": "3", "pattern": r"\d{3}", "data-cvc": "",
         }),
     )
     holder = forms.CharField(
         label="Держатель карты", required=False, max_length=50,
         help_text="Латинскими буквами, как указано на карте (необязательно)",
-        widget=forms.TextInput(attrs={"autocomplete": "cc-name", "placeholder": "IVAN IVANOV", "maxlength": "50"}),
+        widget=forms.TextInput(attrs={"autocomplete": "off", "placeholder": "IVAN IVANOV", "maxlength": "50"}),
     )
     operation_id = forms.CharField(widget=forms.HiddenInput, required=False)
 
@@ -105,7 +106,8 @@ class PaymentForm(forms.Form):
 
     def clean_card_number(self):
         number = re.sub(r"[\s\-]", "", self.cleaned_data["card_number"])
-        if not number.isdigit() or len(number) != 16:
+        # Только ASCII-цифры: str.isdigit() пропускает «²» и цифры других алфавитов
+        if not re.fullmatch(r"[0-9]{16}", number):
             raise forms.ValidationError("Номер карты должен содержать 16 цифр")
         if not luhn_ok(number):
             raise forms.ValidationError("Неверный номер карты — проверьте цифры")

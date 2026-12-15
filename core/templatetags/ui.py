@@ -4,9 +4,9 @@
 Использование в шаблоне: {% load ui %}
   {{ appointment.status|badge }}        — цветная метка статуса с текстом
   {{ "paid"|badge }}                     — метка оплаты
-  {{ service.price|rub }}                — «1 500 ₽»
+  {{ service.price|rub }}                — «1 500 ₽», с копейками — «1 500,50 ₽»
 """
-from decimal import Decimal, InvalidOperation
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 from django import template
 from django.utils.html import format_html
@@ -26,6 +26,7 @@ BADGES = {
     "pending": ("orange", "Не оплачена"),
     "error": ("red", "Ошибка оплаты"),
     "refunded": ("grey", "Возврат"),
+    "unknown": ("red", "Требует проверки"),
     # Обращения
     "open": ("blue", "Открыто"),
     "in_progress": ("orange", "В работе"),
@@ -43,9 +44,20 @@ def badge(code, label=None):
 
 @register.filter
 def rub(value):
-    """Сумма в рублях: целое число с разделением разрядов, «1 500 ₽»."""
+    """
+    Сумма в рублях с разделением разрядов (неразрывные пробелы): «1 500 ₽».
+    Копейки показываются, только если сумма не целая: «1 500,50 ₽»
+    (раньше 1500,50 округлялось до «1 501 ₽»).
+    """
     try:
-        number = int(Decimal(value).quantize(Decimal("1")))
+        amount = Decimal(value).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
     except (InvalidOperation, TypeError, ValueError):
         return value
-    return f"{number:,}".replace(",", " ") + " ₽"
+    if not amount.is_finite():
+        return value
+    sign = "-" if amount < 0 else ""
+    rubles, kopecks = divmod(int(abs(amount) * 100), 100)
+    text = f"{rubles:,}".replace(",", "\u00a0")
+    if kopecks:
+        text += f",{kopecks:02d}"
+    return f"{sign}{text}\u00a0₽"

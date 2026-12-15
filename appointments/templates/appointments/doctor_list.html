@@ -56,12 +56,16 @@
             {# 4. «Изменить» — выбрать другое свободное время #}
             <a class="btn btn--outline btn--small" href="{% url 'appointments:doctor_edit' a.pk %}?back_date={{ day|date:'Y-m-d' }}">Изменить</a>
             {# 5. «Отменить» — с подтверждением #}
+            {% if a.can_cancel %}
             <form class="inline-form" method="post" action="{% url 'appointments:doctor_cancel' a.pk %}"
                   data-confirm="Отменить запись пациента {{ a.client.short_name }} на {{ a.slot.start_at|date:'d.m.Y' }} {{ a.slot.start_at|time:'H:i' }}? Время освободится.">
               {% csrf_token %}
               {% if scope == "day" %}<input type="hidden" name="back_date" value="{{ day|date:'Y-m-d' }}">{% endif %}
               <button class="btn btn--danger btn--small" type="submit">Отменить</button>
             </form>
+            {% else %}
+            <span class="small muted" title="Оплаченную запись может отменить только администратор (с возвратом оплаты)">Оплачена — отмена через администратора</span>
+            {% endif %}
           {% endif %}
         </td>
       </tr>

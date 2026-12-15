@@ -36,13 +36,18 @@ while True:
 print("[entrypoint] База данных доступна.")
 PY
 
+# migrate_locked (core/management/commands) — это migrate под рекомендательной
+# блокировкой PostgreSQL: несколько одновременно стартующих контейнеров web
+# не применяют миграции параллельно.
 echo "[entrypoint] Применение миграций..."
-python manage.py migrate --noinput
+python manage.py migrate_locked --noinput
 
 # Том staticfiles общий с nginx: при каждом запуске он обновляется файлами
 # текущей версии образа (при первом создании тома Docker копирует их сам).
+# --clear удаляет файлы прошлой версии, которых в новой версии уже нет
+# (в том числе рисунки отчётов, удалённые из документации).
 echo "[entrypoint] Сбор статических файлов..."
-python manage.py collectstatic --noinput -v 0
+python manage.py collectstatic --noinput --clear -v 0
 
 if [ "${SEED_DEMO:-0}" = "1" ]; then
     # Команда идемпотентна: существующие данные не дублируются,

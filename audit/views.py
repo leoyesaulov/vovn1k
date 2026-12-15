@@ -33,7 +33,10 @@ def filter_events(events, data):
         if phone:
             user_match |= Q(user__phone=phone)
         # Для неудачных входов пользователь не определён — ищем по введённому логину
+        # (в журнале он хранится нормализованным: e-mail в нижнем регистре, телефон +7XXXXXXXXXX)
         user_match |= Q(user__isnull=True, object__icontains=query)
+        if phone:
+            user_match |= Q(user__isnull=True, object=phone)
         events = events.filter(user_match)
 
     if data.get("date_from"):

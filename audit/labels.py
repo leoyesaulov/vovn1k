@@ -12,6 +12,7 @@ ACTION_LABELS = {
     "auth.register": "Регистрация клиента",
     "auth.login": "Вход в систему",
     "auth.login_failed": "Неудачная попытка входа",
+    "auth.login_throttled": "Вход заблокирован: слишком много попыток",
     "auth.logout": "Выход из системы",
     # Записи на приём
     "appointment.create": "Запись создана",
@@ -28,6 +29,10 @@ ACTION_LABELS = {
     "payment.mark_paid": "Оплата отмечена администратором",
     "payment.refund": "Оформлен возврат",
     "payment.refunded": "Оформлен возврат",
+    "payment.unknown": "Оплата требует проверки",
+    "payment.refund_failed": "Возврат не выполнен",
+    "payment.resolve_paid": "Списание подтверждено администратором",
+    "payment.resolve_error": "Администратор: деньги не списаны",
     # Расписание
     "slot.create": "Слоты добавлены",
     "slot.open": "Слот открыт",
@@ -63,7 +68,10 @@ OBJECT_LABELS = {
     "Service": "Услуга",
 }
 
-OBJECT_RE = re.compile(r"^(?P<model>[A-Za-z_]+)#(?P<pk>\d+)$")
+# Подробности платежа в тексте объекта: «Payment#12 service 1500.00 card»
+DETAIL_LABELS = {"service": "услуга", "visit": "приём", "card": "картой", "cash": "в кассе"}
+
+OBJECT_RE = re.compile(r"^(?P<model>[A-Za-z_]+)#(?P<pk>\d+)(?P<rest>(?:\s.*)?)$")
 
 
 def action_label(code):
@@ -77,7 +85,9 @@ def object_label(value):
     if not match:
         return value or ""
     model = match.group("model")
-    return f"{OBJECT_LABELS.get(model, model)} №{match.group('pk')}"
+    label = f"{OBJECT_LABELS.get(model, model)} №{match.group('pk')}"
+    rest = [DETAIL_LABELS.get(word, word) for word in match.group("rest").split()]
+    return f"{label} ({', '.join(rest)})" if rest else label
 
 
 def action_choices(extra_codes=()):

@@ -7,6 +7,7 @@ from django.urls import reverse
 from django.views.decorators.http import require_POST
 
 from accounts.decorators import role_required
+from core.utils import parse_pk
 
 from . import services
 from .forms import ADMIN_STATUS_CHOICES, AnswerForm, StatusForm, TicketForm
@@ -89,9 +90,9 @@ def admin(request):
     """Страница «Администратор: поддержка»: фильтр, список, выбранное обращение."""
     status_filter = _status_filter(request.GET.get("status", ""))
     selected = None
-    ticket_id = request.GET.get("ticket", "")
-    if ticket_id.isdigit():
-        selected = get_object_or_404(Ticket.objects.select_related("client", "answered_by"), pk=int(ticket_id))
+    ticket_id = parse_pk(request.GET.get("ticket", ""))
+    if ticket_id is not None:
+        selected = get_object_or_404(Ticket.objects.select_related("client", "answered_by"), pk=ticket_id)
     return _admin_page(request, status_filter, selected)
 
 
@@ -104,8 +105,12 @@ def admin_answer(request, pk):
     form = AnswerForm(request.POST)
     if not form.is_valid():
         return _admin_page(request, status_filter, ticket, answer_form=form, status_code=400)
-    services.answer_ticket(ticket, request.user, form.cleaned_data["answer"], request)
-    messages.success(request, f"Ответ на обращение №{ticket.pk} отправлен клиенту.")
+    try:
+        services.answer_ticket(ticket, request.user, form.cleaned_data["answer"], request)
+    except services.TicketError as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.success(request, f"Ответ на обращение №{ticket.pk} отправлен клиенту.")
     return redirect(_admin_url(status_filter, ticket.pk))
 
 

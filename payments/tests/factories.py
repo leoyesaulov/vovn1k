@@ -14,6 +14,7 @@ PASSWORD = "Secret123"
 GOOD_CARD = "4111 1111 1111 1111"
 DECLINED_CARD = "4000 0000 0000 0002"  # заглушка: «Карта отклонена банком»
 UNAVAILABLE_CARD = "4000 0000 0000 0119"  # заглушка: шлюз недоступен
+UNCERTAIN_CARD = "4000 0000 0000 0127"  # заглушка: ответ банка потерян, деньги списаны
 
 
 def make_user(email, role="client", last_name="Петров", first_name="Пётр", phone=None):

@@ -8,7 +8,7 @@ from django.urls import reverse
 from accounts.models import User
 from audit.models import AuditEvent
 
-PASSWORD = "Test1234"
+PASSWORD = "Rk7vNp2m"
 
 
 def make_user(email, role, phone=None, **extra):

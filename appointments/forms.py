@@ -10,6 +10,7 @@ from django import forms
 from django.utils import timezone
 
 from catalog.models import Doctor, Service
+from core.utils import parse_pk
 from schedule import services as schedule
 from schedule.models import Slot
 
@@ -141,9 +142,10 @@ class BookingForm(SlotPickMixin, forms.Form):
         value = self._raw("doctor")
         if isinstance(value, Doctor):
             return value
-        if value is None or not str(value).isdigit():
+        pk = parse_pk(value)
+        if pk is None:
             return None
-        return self.fields["doctor"].queryset.filter(pk=int(value)).first()
+        return self.fields["doctor"].queryset.filter(pk=pk).first()
 
     def clean(self):
         cleaned = super().clean()

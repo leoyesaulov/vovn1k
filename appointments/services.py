@@ -6,6 +6,7 @@
 Дополнительно БД защищена частичным уникальным индексом
 uniq_active_appointment_per_slot — двойная защита (логика + ограничение БД).
 """
+from django.contrib.auth import get_user_model
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
@@ -24,8 +25,10 @@ class BookingError(Exception):
 
 
 def _lock_slot(slot_id):
+    # of=("self",): в PostgreSQL блокируется только строка слота, а не присоединённая строка врача
+    # (иначе записи к одному врачу на разное время выстраивались бы в очередь друг за другом)
     try:
-        return Slot.objects.select_for_update().select_related("doctor").get(pk=slot_id)
+        return Slot.objects.select_for_update(of=("self",)).select_related("doctor").get(pk=slot_id)
     except (Slot.DoesNotExist, ValueError, TypeError):
         raise BookingError("Время недоступно")
 
@@ -46,9 +49,32 @@ def _check_slot_free(slot, exclude_pk=None):
         raise BookingError("Время уже занято")
 
 
+def _lock_client(client):
+    """
+    Блокирует строку клиента: две одновременные записи одного клиента к разным врачам
+    (разные слоты — разные блокировки) выстраиваются в очередь на этой строке.
+    """
+    get_user_model().objects.select_for_update().filter(pk=client.pk).first()
+
+
+def _check_client_free(client, slot, exclude_pk=None):
+    """У клиента нет другой активной записи на то же время (к любому врачу)."""
+    clash = Appointment.objects.filter(client=client, slot__start_at=slot.start_at).exclude(
+        status=Appointment.Status.CANCELLED
+    )
+    if exclude_pk:
+        clash = clash.exclude(pk=exclude_pk)
+    if clash.exists():
+        raise BookingError("На это время у пациента уже есть другая запись")
+
+
 def _is_paid(appt):
-    """Есть ли по записи успешный платёж (услуга или приём)."""
-    return appt.payments.filter(status="paid").exists()
+    """Есть ли по записи успешный платёж любого вида — то же правило, что Appointment.is_paid."""
+    return appt.is_paid
+
+
+def _is_admin(actor):
+    return actor is not None and getattr(actor, "role", None) == "admin"
 
 
 def _get_service(slot, service_id):
@@ -84,9 +110,11 @@ def book(client, slot_id, service_id, comment="", request=None, actor=None):
     может записать клиента сам). Возвращает созданную запись.
     """
     comment = _check_comment(comment)
+    _lock_client(client)
     slot = _lock_slot(slot_id)
     _check_slot_time(slot)
     _check_slot_free(slot)
+    _check_client_free(client, slot)
     service = _get_service(slot, service_id)
     try:
         with transaction.atomic():
@@ -102,25 +130,39 @@ def book(client, slot_id, service_id, comment="", request=None, actor=None):
 
 @transaction.atomic
 def change(appointment, slot_id, service_id, comment="", actor=None, request=None):
-    """Изменяет время, услугу или комментарий записи; статус становится «Изменена»."""
+    """
+    Изменяет время, услугу или комментарий записи; статус становится «Изменена».
+
+    Если ничего не изменилось, запись возвращается как есть: статус и журнал не трогаются.
+    """
     appt = Appointment.objects.select_for_update().get(pk=appointment.pk)
     if appt.status == Appointment.Status.CANCELLED:
         raise BookingError("Отменённую запись нельзя изменить")
-    is_admin = actor is not None and actor.role == "admin"
-    if not is_admin and appt.payments.filter(status="paid").exists():
+    is_admin = _is_admin(actor)
+    paid = _is_paid(appt)
+    if not is_admin and paid:
         # Оплаченная запись переносится (и меняет услугу) только через администратора
         if str(slot_id) != str(appt.slot_id):
             raise BookingError("Оплаченную запись может перенести только администратор")
         if str(service_id) != str(appt.service_id):
             raise BookingError("Услугу в оплаченной записи может изменить только администратор")
     comment = _check_comment(comment)
+    _lock_client(appt.client)
     slot = _lock_slot(slot_id)
-    if slot.pk != appt.slot_id:
+    slot_changed = slot.pk != appt.slot_id
+    if slot_changed:
         _check_slot_time(slot)
         _check_slot_free(slot, exclude_pk=appt.pk)
+        _check_client_free(appt.client, slot, exclude_pk=appt.pk)
     service = _get_service(slot, service_id)
+    service_changed = service.pk != appt.service_id
+    if service_changed and appt.is_service_paid:
+        # Иначе цена записи изменится, а метка «Оплачена» останется от старой суммы
+        raise BookingError("Услуга по записи уже оплачена. Чтобы изменить услугу, сначала оформите возврат оплаты")
+    if not (slot_changed or service_changed or comment != appt.comment):
+        return appt
     appt.slot = slot
-    if service.pk != appt.service_id:
+    if service_changed:
         appt.service = service
         appt.price = service.price
     appt.comment = comment
@@ -140,9 +182,12 @@ def cancel(appointment, actor, request=None):
     appt = Appointment.objects.select_for_update().get(pk=appointment.pk)
     if appt.status == Appointment.Status.CANCELLED:
         return appt
-    if actor is not None and getattr(actor, "role", None) == "client" and _is_paid(appt):
-        # Оплаченную запись клиент не удаляет: нужен возврат через администратора
+    if not _is_admin(actor) and _is_paid(appt):
+        # Оплаченную запись не отменяют ни клиент, ни врач: нужен возврат через администратора
         raise BookingError("Оплаченную запись может отменить только администратор (с возвратом оплаты)")
+    if appt.payments.filter(status__in=("pending", "unknown")).exists():
+        # Результат оплаты неизвестен (банк мог списать деньги): сначала платёж сверяют с банком
+        raise BookingError("Оплата по записи требует проверки. Отмена возможна после сверки платежа с банком")
     appt.status = Appointment.Status.CANCELLED
     appt.save(update_fields=["status", "updated_at"])
     audit.log(actor, "appointment.cancel", appt, request)
@@ -160,9 +205,11 @@ def restore(appointment, actor, request=None, status=None):
     appt = Appointment.objects.select_for_update().get(pk=appointment.pk)
     if appt.status != Appointment.Status.CANCELLED:
         return appt
+    _lock_client(appt.client)
     slot = _lock_slot(appt.slot_id)
     _check_slot_time(slot)
     _check_slot_free(slot, exclude_pk=appt.pk)
+    _check_client_free(appt.client, slot, exclude_pk=appt.pk)
     allowed = {Appointment.Status.CREATED, Appointment.Status.CHANGED}
     appt.status = status if status in allowed else Appointment.Status.CHANGED
     try:

@@ -1,6 +1,8 @@
 """Тесты адаптеров платёжного шлюза и проверок данных карты."""
+import http.client
 import io
 import json
+import socket
 import urllib.error
 from datetime import date
 from decimal import Decimal
@@ -33,6 +35,21 @@ class StubGatewayTests(SimpleTestCase):
 
     def test_refund(self):
         self.assertTrue(StubGateway().refund("key-1", Decimal("100")).ok)
+
+    def test_unavailable_is_definite_failure(self):
+        result = StubGateway().charge(Decimal("100"), card("4000000000000119"), "тест", "key-u")
+        self.assertFalse(result.ok)
+        self.assertFalse(result.uncertain)
+
+    def test_uncertain_then_idempotent_success(self):
+        """0127: ответ банка потерян, но деньги списаны — повтор с тем же ключом возвращает успех."""
+        gw = StubGateway()
+        first = gw.charge(Decimal("100"), card("4000000000000127"), "тест", "key-x")
+        self.assertFalse(first.ok)
+        self.assertTrue(first.uncertain)
+        second = gw.charge(Decimal("100"), card("4000000000000127"), "тест", "key-x")
+        self.assertTrue(second.ok)
+        self.assertEqual(second.external_id, "key-x")
 
     def test_card_repr_hides_number(self):
         c = card()
@@ -88,10 +105,104 @@ class BankGatewayTests(SimpleTestCase):
         self.assertEqual(result.error, "Недостаточно средств")
 
     def test_network_error(self):
-        with mock.patch("urllib.request.urlopen", side_effect=urllib.error.URLError("timeout")):
+        """Соединение отклонено — запрос не дошёл до банка: определённая неудача, деньги не списаны."""
+        error = urllib.error.URLError(ConnectionRefusedError(61, "Connection refused"))
+        with mock.patch("urllib.request.urlopen", side_effect=error):
             result = self.gw.charge(Decimal("100"), card(), "тест", "key-3")
         self.assertFalse(result.ok)
+        self.assertFalse(result.uncertain)
         self.assertIn("недоступен", result.error)
+
+
+    # --- Неопределённый результат: банк мог списать деньги -----------------
+    def _charge_with(self, **patch):
+        with mock.patch("urllib.request.urlopen", **patch):
+            return self.gw.charge(Decimal("100"), card(), "тест", "key-4")
+
+    def assert_uncertain(self, result):
+        self.assertFalse(result.ok)
+        self.assertTrue(result.uncertain)
+        self.assertIn("не подтвердил", result.error)
+
+    def test_dns_failure_is_definite(self):
+        result = self._charge_with(side_effect=urllib.error.URLError(socket.gaierror(8, "nodename nor servname")))
+        self.assertFalse(result.ok)
+        self.assertFalse(result.uncertain)
+
+    def test_timeout_is_uncertain(self):
+        for exc in (TimeoutError("timed out"), socket.timeout("timed out"), urllib.error.URLError(TimeoutError()),
+                    urllib.error.URLError("timeout"), ConnectionResetError(54, "reset")):
+            with self.subTest(exc=exc):
+                self.assert_uncertain(self._charge_with(side_effect=exc))
+
+    def test_incomplete_read_is_uncertain(self):
+        """http.client.IncompleteRead не наследует OSError и раньше выходил из _post необработанным."""
+        response = mock.MagicMock()
+        response.__enter__.return_value = response
+        response.read.side_effect = http.client.IncompleteRead(b'{"status": "succ')
+        self.assert_uncertain(self._charge_with(return_value=response))
+
+    def test_remote_disconnected_is_uncertain(self):
+        self.assert_uncertain(self._charge_with(side_effect=http.client.RemoteDisconnected("closed")))
+
+    def test_non_dict_json_is_uncertain(self):
+        """Тело-список раньше давало AttributeError на data.get() вне обработчика ошибок."""
+        for body in (b"[1, 2]", b'"ok"', b"null", b"not json", b"\xff\xfe"):
+            with self.subTest(body=body):
+                self.assert_uncertain(self._charge_with(return_value=_Response(body)))
+
+    def test_unknown_status_is_uncertain(self):
+        body = json.dumps({"status": "processing", "id": "op-9"}).encode()
+        self.assert_uncertain(self._charge_with(return_value=_Response(body)))
+
+    def test_5xx_is_uncertain(self):
+        for body in (b"<html>Bad gateway</html>", json.dumps({"message": "Internal error"}).encode()):
+            with self.subTest(body=body):
+                error = urllib.error.HTTPError("https://bank.example", 502, "Bad Gateway", {}, io.BytesIO(body))
+                self.assert_uncertain(self._charge_with(side_effect=error))
+
+    def test_409_is_uncertain(self):
+        error = urllib.error.HTTPError("https://bank.example", 409, "Conflict", {}, io.BytesIO(b"{}"))
+        self.assert_uncertain(self._charge_with(side_effect=error))
+
+    def test_4xx_without_json_is_definite(self):
+        error = urllib.error.HTTPError("https://bank.example", 401, "Unauthorized", {}, io.BytesIO(b"denied"))
+        result = self._charge_with(side_effect=error)
+        self.assertFalse(result.ok)
+        self.assertFalse(result.uncertain)
+
+    def test_5xx_explicit_decline_is_definite(self):
+        body = json.dumps({"status": "declined", "message": "Карта заблокирована"}).encode()
+        error = urllib.error.HTTPError("https://bank.example", 503, "Unavailable", {}, io.BytesIO(body))
+        result = self._charge_with(side_effect=error)
+        self.assertFalse(result.uncertain)
+        self.assertEqual(result.error, "Карта заблокирована")
+
+    def test_refund_uses_bank_id_and_idempotency_key(self):
+        body = json.dumps({"status": "succeeded"}).encode()
+        with mock.patch("urllib.request.urlopen", return_value=_Response(body)) as urlopen:
+            result = self.gw.refund("op-1/x", Decimal("10.50"))
+        self.assertTrue(result.ok)
+        request = urlopen.call_args.args[0]
+        self.assertEqual(request.full_url, "https://bank.example/api/payments/op-1%2Fx/refund")
+        self.assertEqual(request.get_header("Idempotency-key"), "refund-op-1/x")
+        self.assertEqual(json.loads(request.data), {"amount": 1050})
+
+    def test_refund_network_failure(self):
+        with mock.patch("urllib.request.urlopen", side_effect=TimeoutError()):
+            result = self.gw.refund("op-1", Decimal("10"))
+        self.assertFalse(result.ok)
+        self.assertTrue(result.uncertain)
+
+    def test_sensitive_variables_applied(self):
+        """Номер карты, CVC и токен скрыты в отчётах Django об ошибках."""
+        body = json.dumps({"status": "succeeded", "id": "op-1"}).encode()
+        with mock.patch("urllib.request.urlopen", return_value=_Response(body)):
+            self.gw.charge(Decimal("100"), card(), "тест", "key-5")
+        self.assertEqual(BankGateway.charge.sensitive_variables, ("card",))
+        self.assertIn("payload", BankGateway._post.sensitive_variables)
+        self.assertIn("request", BankGateway._post.sensitive_variables)
+        self.assertNotIn("secret-token", repr(self.gw))
 
 
 class CardValidationTests(SimpleTestCase):

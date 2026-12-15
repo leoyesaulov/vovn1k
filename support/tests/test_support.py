@@ -255,3 +255,37 @@ class AdminSupportTests(SupportTestCase):
         self.client.force_login(self.admin)
         self.assertEqual(self.client.get(self.url, {"ticket": 9999}).status_code, 404)
         self.assertEqual(self.client.post(reverse("support:admin_answer", args=[9999]), {"answer": "x" * 20}).status_code, 404)
+
+    def test_answer_to_closed_ticket_refused(self):
+        """Ответ на закрытое обращение не отправляется и не переводит его в «Отвечено»."""
+        self.ticket.status = Ticket.Status.CLOSED
+        self.ticket.save(update_fields=["status"])
+        self.client.force_login(self.admin)
+        response = self.client.post(
+            reverse("support:admin_answer", args=[self.ticket.pk]), {"answer": "Ответ на закрытое обращение"},
+            follow=True,
+        )
+        self.assertContains(response, "закрыто — ответ не отправлен")
+        self.assertNotContains(response, "Отправить ответ")  # форма ответа скрыта у закрытого обращения
+        self.ticket.refresh_from_db()
+        self.assertEqual(self.ticket.status, Ticket.Status.CLOSED)
+        self.assertEqual(self.ticket.answer, "")
+        self.assertIsNone(self.ticket.answered_by)
+        self.assertFalse(AuditEvent.objects.filter(action="ticket.answer").exists())
+
+    def test_answer_ticket_service_refuses_closed(self):
+        from support import services
+
+        self.ticket.status = Ticket.Status.CLOSED
+        self.ticket.save(update_fields=["status"])
+        with self.assertRaises(services.TicketError):
+            services.answer_ticket(self.ticket, self.admin, "Ответ на закрытое обращение")
+
+    def test_non_ascii_ticket_id_ignored(self):
+        """«²» и арабско-индийские цифры проходили str.isdigit() и роняли int() (ошибка 500)."""
+        self.client.force_login(self.admin)
+        for value in ("²", "١٢", "1²", "-1", "9" * 30):
+            with self.subTest(value=value):
+                response = self.client.get(self.url, {"ticket": value})
+                self.assertEqual(response.status_code, 200)
+                self.assertIsNone(response.context["selected"])

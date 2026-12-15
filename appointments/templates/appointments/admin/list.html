@@ -132,7 +132,23 @@
                     <button type="submit">Оформить возврат: {{ p.get_kind_display|lower }} · {{ p.amount|rub }}</button>
                   </form>
                 {% endfor %}
-                {% if not row.unpaid and not row.paid %}<span class="pay-menu__note">Нет доступных действий: запись отменена и не оплачена</span>{% endif %}
+                {# Платёж «Требует проверки»: банк не подтвердил результат, администратор сверяет операцию с банком #}
+                {% for p in a.payments.all %}{% if p.needs_check %}
+                  <span class="pay-menu__note">Требует проверки: {{ p.get_kind_display|lower }} · {{ p.amount|rub }}{% if p.card_last4 %} · карта *{{ p.card_last4 }}{% endif %}. Операция {{ p.gateway_id|default:p.external_id }}</span>
+                  <form method="post" action="{% url 'payments:admin_resolve' p.pk %}"
+                        data-confirm="Подтвердить, что банк списал деньги по записи №{{ a.pk }} ({{ p.get_kind_display|lower }}, {{ p.amount|rub }})? Платёж станет «Оплачена».">
+                    {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}">
+                    <input type="hidden" name="charged" value="1">
+                    <button type="submit">Списание подтверждено: {{ p.get_kind_display|lower }} · {{ p.amount|rub }}</button>
+                  </form>
+                  <form method="post" action="{% url 'payments:admin_resolve' p.pk %}"
+                        data-confirm="Подтвердить, что банк не списал деньги по записи №{{ a.pk }} ({{ p.get_kind_display|lower }}, {{ p.amount|rub }})? Клиент сможет оплатить заново.">
+                    {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}">
+                    <input type="hidden" name="charged" value="0">
+                    <button type="submit">Не списано: {{ p.get_kind_display|lower }} · {{ p.amount|rub }}</button>
+                  </form>
+                {% endif %}{% endfor %}
+                {% if not row.unpaid and not row.paid and row.payment_state != "unknown" %}<span class="pay-menu__note">Нет доступных действий: запись отменена и не оплачена</span>{% endif %}
               </div>
             </details>
           </div>

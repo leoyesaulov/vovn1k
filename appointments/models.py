@@ -50,5 +50,22 @@ class Appointment(models.Model):
 
     @property
     def is_paid(self):
-        """Оплачена ли услуга по записи (для метки «Оплачена» / «Не оплачена»)."""
-        return any(p.status == "paid" and p.kind == "service" for p in self.payments.all())
+        """
+        Есть ли по записи успешная оплата любого вида (услуга или приём).
+
+        Единое правило для меток «Оплачена» / «Не оплачена», запрета удаления
+        и отмены (services._is_paid) и сводного статуса payments.services.payment_state.
+        Если платежи загружены через prefetch_related, повторного запроса нет.
+        """
+        cache = getattr(self, "_prefetched_objects_cache", {})
+        if "payments" in cache:
+            return any(p.status == "paid" for p in cache["payments"])
+        return self.payments.filter(status="paid").exists()
+
+    @property
+    def is_service_paid(self):
+        """Оплачена ли именно услуга (от неё зависит цена записи)."""
+        cache = getattr(self, "_prefetched_objects_cache", {})
+        if "payments" in cache:
+            return any(p.status == "paid" and p.kind == "service" for p in cache["payments"])
+        return self.payments.filter(status="paid", kind="service").exists()

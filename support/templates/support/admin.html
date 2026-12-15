@@ -69,7 +69,11 @@
       <h3>Сообщение клиента</h3>
       <div class="ticket__message ticket__message--readonly">{{ selected.message|linebreaksbr }}</div>
 
-      {# 3, 5. Ответ клиенту и кнопка «Отправить ответ» (неактивна, пока поле пустое) #}
+      {# 3, 5. Ответ клиенту и кнопка «Отправить ответ» (неактивна, пока поле пустое); на закрытое обращение не отвечают #}
+      {% if selected.status == "closed" %}
+      {% if selected.answer %}<h3>Ответ администратора</h3><div class="ticket__message ticket__message--readonly">{{ selected.answer|linebreaksbr }}</div>{% endif %}
+      <p class="small muted mt-16">Обращение закрыто. Чтобы ответить клиенту, сначала установите статус «Открыто» или «В работе».</p>
+      {% else %}
       <form class="mt-16" method="post" action="{% url 'support:admin_answer' selected.pk %}" data-guard novalidate>
         {% csrf_token %}
         <input type="hidden" name="filter" value="{{ status_filter }}">
@@ -77,6 +81,7 @@
         {% include "includes/field.html" with field=answer_form.answer help="От 10 до 1000 символов. Ответ появится у клиента на странице «Поддержка»." %}
         <button class="btn btn--accent" type="submit">{% if selected.answer %}Обновить ответ{% else %}Отправить ответ{% endif %}</button>
       </form>
+      {% endif %}
 
       {# 4. Статус обращения: «Открыто», «В работе», «Закрыто» #}
       <form class="toolbar mt-16 mb-0" method="post" action="{% url 'support:admin_status' selected.pk %}">

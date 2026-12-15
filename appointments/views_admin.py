@@ -7,10 +7,7 @@
 сервисного слоя appointments.services (транзакция с блокировкой слота),
 действия с оплатой — функциями payments.services. Все действия журналируются.
 """
-from datetime import timedelta
-
 from django import forms
-from django.conf import settings
 from django.contrib import messages
 from django.core.paginator import Paginator
 from django.db import transaction
@@ -26,8 +23,10 @@ from accounts.decorators import role_required
 from accounts.models import User
 from catalog.models import Doctor, Service
 from core.templatetags.ui import rub
+from core.utils import parse_pk
 from payments import services as payment_services
 from payments.models import Payment
+from schedule import services as schedule
 from schedule.models import Slot
 
 from . import services
@@ -40,6 +39,7 @@ PAYMENT_FILTER_CHOICES = [
     ("paid", "Оплачена"),
     ("unpaid", "Не оплачена"),
     ("refunded", "Возврат"),
+    ("unknown", "Требует проверки"),
 ]
 
 
@@ -54,8 +54,18 @@ class ClientChoiceField(forms.ModelChoiceField):
         return f"{obj.full_name}{phone}"
 
 
-def _doctors():
-    return Doctor.objects.select_related("user", "specialty").order_by("user__last_name", "user__first_name")
+def _doctors(include=None, active_only=True):
+    """
+    Врачи для выпадающих списков. Для записи — только с активной учётной записью;
+    include — врач редактируемой записи, который остаётся в списке, даже если его учётная запись отключена.
+    """
+    qs = Doctor.objects.select_related("user", "specialty")
+    if active_only:
+        cond = Q(user__is_active=True)
+        if include is not None:
+            cond |= Q(pk=getattr(include, "pk", include))
+        qs = qs.filter(cond)
+    return qs.order_by("user__last_name", "user__first_name")
 
 
 class AppointmentFilterForm(forms.Form):
@@ -65,7 +75,9 @@ class AppointmentFilterForm(forms.Form):
         label="Пациент", required=False, max_length=50,
         widget=forms.TextInput(attrs={"type": "search", "placeholder": "Фамилия пациента", "maxlength": "50"}),
     )
-    doctor = DoctorChoiceField(label="Врач", queryset=_doctors(), required=False, empty_label="Все врачи")
+    doctor = DoctorChoiceField(
+        label="Врач", queryset=_doctors(active_only=False), required=False, empty_label="Все врачи"
+    )
     status = forms.ChoiceField(
         label="Статус записи", required=False, choices=[("", "Все статусы")] + Appointment.Status.choices
     )
@@ -75,7 +87,8 @@ class AppointmentFilterForm(forms.Form):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["doctor"].queryset = _doctors()
+        # В фильтре остаются и отключённые врачи: по ним нужно находить прошлые записи
+        self.fields["doctor"].queryset = _doctors(active_only=False)
 
     def clean(self):
         data = super().clean()
@@ -89,7 +102,7 @@ class AppointmentFilterForm(forms.Form):
         if q:
             # SQLite сравнивает кириллицу с учётом регистра, поэтому ищем и вариант с заглавной буквы
             cond = Q(client__last_name__icontains=q) | Q(client__last_name__icontains=q[:1].upper() + q[1:].lower())
-            digits = "".join(ch for ch in q if ch.isdigit())
+            digits = "".join(ch for ch in q if "0" <= ch <= "9")  # только ASCII-цифры
             if len(digits) >= 4:
                 cond |= Q(client__phone__contains=digits)
             qs = qs.filter(cond)
@@ -99,10 +112,13 @@ class AppointmentFilterForm(forms.Form):
             qs = qs.filter(status=data["status"])
         paid = Payment.objects.filter(status=Payment.Status.PAID).values("appointment_id")
         refunded = Payment.objects.filter(status=Payment.Status.REFUNDED).values("appointment_id")
+        unknown = Payment.objects.filter(status__in=payment_services.RETRYABLE).values("appointment_id")
         if data.get("payment") == "paid":
             qs = qs.filter(pk__in=paid)
+        elif data.get("payment") == "unknown":
+            qs = qs.filter(pk__in=unknown).exclude(pk__in=paid)
         elif data.get("payment") == "unpaid":
-            qs = qs.exclude(pk__in=paid).exclude(pk__in=refunded)
+            qs = qs.exclude(pk__in=paid).exclude(pk__in=refunded).exclude(pk__in=unknown)
         elif data.get("payment") == "refunded":
             qs = qs.filter(pk__in=refunded).exclude(pk__in=paid)
         if data.get("date_from"):
@@ -118,12 +134,9 @@ def free_slot_choices(doctor, current=None):
 
     current — слот редактируемой записи: он остаётся в списке, даже если уже прошёл.
     """
-    now = timezone.now()
     busy = Appointment.objects.exclude(status=Appointment.Status.CANCELLED).values("slot_id")
-    slots = Slot.objects.filter(
-        doctor=doctor, is_open=True, start_at__gte=now,
-        start_at__lte=now + timedelta(days=settings.BOOKING_HORIZON_DAYS),
-    ).exclude(pk__in=busy)
+    # То же окно, что у клиента и в services.book: по последний день горизонта включительно
+    slots = schedule.bookable_slots(doctor).exclude(pk__in=busy)
     if current is not None:
         slots = Slot.objects.filter(Q(pk__in=slots.values("pk")) | Q(pk=current.pk))
     groups = {}
@@ -165,7 +178,7 @@ class AdminAppointmentForm(forms.Form):
     def __init__(self, *args, appointment=None, **kwargs):
         super().__init__(*args, **kwargs)
         self.appointment = appointment
-        self.fields["doctor"].queryset = _doctors()
+        self.fields["doctor"].queryset = _doctors(include=appointment.slot.doctor_id if appointment else None)
         if appointment is not None:
             # Пациент записи не меняется — при необходимости создаётся новая запись
             del self.fields["client"]
@@ -185,10 +198,10 @@ class AdminAppointmentForm(forms.Form):
 
     def _selected_doctor(self):
         raw = self.data.get("doctor") if self.is_bound else self.initial.get("doctor")
-        raw = getattr(raw, "pk", raw)
-        if raw in (None, "") or not str(raw).isdigit():
+        pk = parse_pk(getattr(raw, "pk", raw))
+        if pk is None:
             return None
-        return Doctor.objects.filter(pk=raw).first()
+        return self.fields["doctor"].queryset.filter(pk=pk).first()
 
 
 def _safe_next(request, fallback="appointments:admin_list"):
@@ -215,9 +228,11 @@ def admin_list(request):
         payments = list(appt.payments.all())
         paid = [p for p in payments if p.status == Payment.Status.PAID]
         paid_kinds = {p.kind for p in paid}
+        # Вид оплаты с незавершённой операцией («Требует проверки») отметить оплаченным нельзя
+        pending_kinds = {p.kind for p in payments if p.status in payment_services.RETRYABLE}
         unpaid = [] if appt.status == Appointment.Status.CANCELLED else [
             {"kind": value, "label": label.lower(), "amount": payment_services.amount_for(appt, value)}
-            for value, label in Payment.Kind.choices if value not in paid_kinds
+            for value, label in Payment.Kind.choices if value not in paid_kinds | pending_kinds
         ]
         rows.append({
             "appointment": appt,
@@ -225,7 +240,7 @@ def admin_list(request):
             "paid": paid,
             "paid_labels": ", ".join(p.get_kind_display().lower() for p in sorted(paid, key=lambda p: p.kind != "service")),
             "unpaid": unpaid,
-            "can_cancel": appt.status != Appointment.Status.CANCELLED and not paid,
+            "can_cancel": appt.status != Appointment.Status.CANCELLED and not paid and not pending_kinds,
             "can_edit": appt.status != Appointment.Status.CANCELLED,
         })
     return render(request, "appointments/admin/list.html", {
@@ -311,13 +326,17 @@ def appointment_cancel(request, pk):
     appt = get_object_or_404(Appointment, pk=pk)
     with transaction.atomic():
         locked = Appointment.objects.select_for_update().get(pk=appt.pk)
-        if locked.payments.filter(status=Payment.Status.PAID).exists():
+        if locked.is_paid:
             messages.error(request, f"Запись №{pk} оплачена — удалить её нельзя. Сначала оформите возврат")
             return redirect(_safe_next(request))
         if locked.status == Appointment.Status.CANCELLED:
             messages.info(request, f"Запись №{pk} уже удалена")
             return redirect(_safe_next(request))
-        services.cancel(locked, actor=request.user, request=request)
+        try:
+            services.cancel(locked, actor=request.user, request=request)
+        except services.BookingError as exc:
+            messages.error(request, f"Запись №{pk} не удалена: {exc}")
+            return redirect(_safe_next(request))
     undo = reverse("payments:admin_appointment_restore", args=[pk])
     messages.success(request, f"Запись №{pk} удалена", extra_tags=f"undo:{undo}")
     return redirect(_safe_next(request))

@@ -15,6 +15,7 @@ from django.urls import reverse
 from accounts.decorators import role_required
 from appointments.services import COMMENT_MAX, is_free
 from catalog.models import Doctor
+from core.utils import parse_pk
 
 from . import services
 from .models import Slot
@@ -104,8 +105,8 @@ def _start_booking(request, doctor):
         messages.error(request, "Записаться на приём может только клиент. Войдите под учётной записью клиента.")
         return redirect(back)
 
-    slot_id = (request.POST.get("slot") or "").strip()
-    slot = Slot.objects.filter(pk=int(slot_id), doctor=doctor).first() if slot_id.isdigit() else None
+    slot_id = parse_pk(request.POST.get("slot"))
+    slot = Slot.objects.filter(pk=slot_id, doctor=doctor).first() if slot_id is not None else None
     if slot is None:
         messages.error(request, "Выберите свободное время приёма.")
         return redirect(back)

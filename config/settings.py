@@ -27,15 +27,34 @@ def env_list(name, default=""):
 
 # --- Основные параметры ---------------------------------------------------
 DEBUG = env_bool("DJANGO_DEBUG", default=False)
+# Временный ключ допустим только в режиме отладки и при сборке образа (DJANGO_ALLOW_INSECURE_KEY=1)
+ALLOW_INSECURE_KEY = DEBUG or env_bool("DJANGO_ALLOW_INSECURE_KEY")
+SECRET_KEY_MIN_LENGTH = 50
 SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "")
-if not SECRET_KEY:
-    if DEBUG or os.environ.get("DJANGO_ALLOW_INSECURE_KEY"):
-        SECRET_KEY = "dev-only-insecure-key-do-not-use-in-production"
-    else:
-        # Без секретного ключа промышленный запуск недопустим
+
+
+def secret_key_problem(key):
+    """Причина, по которой ключ непригоден для промышленного запуска, или None."""
+    if not key:
+        return "не задана переменная окружения DJANGO_SECRET_KEY"
+    if key == "change-me" or key.startswith("django-insecure"):
+        return "DJANGO_SECRET_KEY содержит значение-пример — сгенерируйте собственный ключ"
+    if len(key) < SECRET_KEY_MIN_LENGTH:
+        return f"DJANGO_SECRET_KEY короче {SECRET_KEY_MIN_LENGTH} символов"
+    return None
+
+
+if not ALLOW_INSECURE_KEY:
+    # Со слабым или известным ключом подпись сессий и CSRF-токенов можно подделать
+    if problem := secret_key_problem(SECRET_KEY):
         from django.core.exceptions import ImproperlyConfigured
 
-        raise ImproperlyConfigured("Не задана переменная окружения DJANGO_SECRET_KEY")
+        raise ImproperlyConfigured(
+            f"Небезопасный секретный ключ: {problem}. "
+            "Пример генерации: python -c \"import secrets; print(secrets.token_urlsafe(50))\""
+        )
+elif not SECRET_KEY:
+    SECRET_KEY = "dev-only-insecure-key-do-not-use-in-production"
 
 ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1")
 CSRF_TRUSTED_ORIGINS = env_list("DJANGO_CSRF_TRUSTED_ORIGINS")
@@ -105,6 +124,9 @@ else:
         "default": {
             "ENGINE": "django.db.backends.sqlite3",
             "NAME": BASE_DIR / "db.sqlite3",
+            # Транзакция сразу берёт блокировку записи: select_for_update в SQLite не работает,
+            # и без этого параллельные бронирования получают «database is locked»
+            "OPTIONS": {"transaction_mode": "IMMEDIATE"},
         }
     }
 
@@ -122,9 +144,12 @@ PASSWORD_HASHERS = [
     "django.contrib.auth.hashers.PBKDF2SHA1PasswordHasher",
 ]
 
-# Правила пароля из ЛР №3 (табл. 1.1): 8–32 символа, минимум одна буква и одна цифра
+# Правила пароля из ЛР №3 (табл. 1.1): 8–32 символа, минимум одна буква и одна цифра.
+# Дополнительно отклоняются распространённые пароли и пароли, похожие на e-mail или ФИО.
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "accounts.validators.LengthAndCompositionValidator"},
+    {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
+    {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
 ]
 
 SESSION_COOKIE_HTTPONLY = True

@@ -169,8 +169,11 @@ class PaymentPageTests(TestCase):
         payment = Payment.objects.get()
         self.assertEqual(payment.kind, Payment.Kind.VISIT)
         self.assertEqual(payment.amount, services.VISIT_PRICE)
-        # Услуга при этом остаётся неоплаченной
-        self.assertFalse(Appointment.objects.get(pk=self.appt.pk).is_paid)
+        # Услуга при этом остаётся неоплаченной (is_paid теперь означает «оплачен любой вид»)
+        appt = Appointment.objects.get(pk=self.appt.pk)
+        self.assertFalse(appt.is_service_paid)
+        self.assertTrue(appt.is_paid)
+        self.assertEqual(services.paid_kinds(self.appt), {Payment.Kind.VISIT})
         page = self.client.get(self.url)
         self.assertContains(page, "Приём — оплачено")
 

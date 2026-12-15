@@ -22,8 +22,10 @@ class EmailOrPhoneBackend(ModelBackend):
             lookup = {"phone": phone}
         try:
             user = User.objects.get(**lookup)
-        except User.DoesNotExist:
-            # Выполняем хэширование, чтобы время ответа не выдавало наличие учётной записи
+        except (User.DoesNotExist, User.MultipleObjectsReturned):
+            # Нет учётной записи или логин неоднозначен (e-mail, различающиеся только
+            # регистром, в данных до миграции 0002) — вход не выполняется, но без ошибки 500.
+            # Хэширование выравнивает время ответа, чтобы оно не выдавало наличие учётной записи.
             User().set_password(password)
             return None
         if user.check_password(password) and self.user_can_authenticate(user):

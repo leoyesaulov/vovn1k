@@ -2,8 +2,14 @@
 import re
 
 from django.contrib.auth.models import AbstractBaseUser, BaseUserManager, PermissionsMixin
+from django.core.exceptions import ValidationError
 from django.db import models
+from django.db.models.functions import Lower
 from django.utils import timezone
+
+PHONE_FORMAT_ERROR = "Введите телефон в формате +7 (XXX) XXX-XX-XX."
+CONSENT_REQUIRED_ERROR = "Для клиента обязательно согласие на обработку персональных данных."
+EMAIL_TAKEN_ERROR = "Пользователь с таким e-mail уже существует."
 
 
 def normalize_phone(value):
@@ -37,9 +43,8 @@ class UserManager(BaseUserManager):
     def create_user(self, email, password=None, **extra):
         if not email:
             raise ValueError("Не указан e-mail")
+        # E-mail и телефон дополнительно приводятся к единому виду в User.save()
         email = self.normalize_email(email).lower()
-        if extra.get("phone"):
-            extra["phone"] = normalize_phone(extra["phone"]) or extra["phone"]
         user = self.model(email=email, **extra)
         user.set_password(password)
         user.save(using=self._db)
@@ -87,11 +92,69 @@ class User(AbstractBaseUser, PermissionsMixin):
             models.CheckConstraint(
                 condition=~models.Q(role="client") | models.Q(consent_pd=True),
                 name="client_must_consent_pd",
+                violation_error_message=CONSENT_REQUIRED_ERROR,
+            ),
+            # E-mail уникален без учёта регистра: Ivanov@… и ivanov@… — одна учётная запись
+            models.UniqueConstraint(
+                Lower("email"),
+                name="user_email_ci_unique",
+                violation_error_message=EMAIL_TAKEN_ERROR,
             ),
         ]
 
     def __str__(self):
         return self.full_name
+
+    def _normalize(self):
+        """Единый вид e-mail (нижний регистр) и телефона (+7XXXXXXXXXX, пустой — NULL)."""
+        self.email = (self.email or "").strip().lower()
+        if self.phone is not None:
+            phone = self.phone.strip()
+            self.phone = (normalize_phone(phone) or phone) if phone else None
+        if self.consent_pd and self.consent_at is None:
+            self.consent_at = timezone.now()
+
+    def clean_fields(self, exclude=None):
+        # Телефон приводится к виду +7XXXXXXXXXX до проверки длины поля (12 символов),
+        # поэтому ввод с маской «+7 (900) 111-22-33» принимается
+        errors = {}
+        if self.phone is not None and not (exclude and "phone" in exclude):
+            raw = self.phone.strip()
+            if not raw:
+                self.phone = None
+            elif normalize_phone(raw):
+                self.phone = normalize_phone(raw)
+            else:
+                errors["phone"] = [PHONE_FORMAT_ERROR]
+                exclude = {*(exclude or ()), "phone"}
+        try:
+            super().clean_fields(exclude=exclude)
+        except ValidationError as exc:
+            errors = exc.update_error_dict(errors)
+        if errors:
+            raise ValidationError(errors)
+
+    def clean(self):
+        """
+        Проверка при сохранении через формы (в том числе панель Django):
+        ошибки показываются у полей формы, а не превращаются в ошибку БД (500).
+        """
+        super().clean()
+        self._normalize()
+        errors = {}
+        if self.email and User.objects.filter(email__iexact=self.email).exclude(pk=self.pk).exists():
+            errors["email"] = EMAIL_TAKEN_ERROR
+        if self.role == self.Role.CLIENT and not self.consent_pd:
+            errors["consent_pd"] = CONSENT_REQUIRED_ERROR
+        if errors:
+            raise ValidationError(errors)
+
+    def save(self, *args, **kwargs):
+        self._normalize()
+        update_fields = kwargs.get("update_fields")
+        if update_fields is not None and "consent_pd" in update_fields:
+            kwargs["update_fields"] = {*update_fields, "consent_at"}
+        super().save(*args, **kwargs)
 
     @property
     def full_name(self):

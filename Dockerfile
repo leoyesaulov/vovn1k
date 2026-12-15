@@ -15,10 +15,12 @@ WORKDIR /app
 RUN groupadd --system app \
     && useradd --system --gid app --home-dir /app --shell /usr/sbin/nologin app
 
-# Зависимости ставятся отдельным слоем — он кэшируется, пока не изменится requirements.txt.
+# Зависимости ставятся отдельным слоем — он кэшируется, пока не изменятся
+# requirements.txt и requirements.lock. Файл ограничений requirements.lock фиксирует
+# точные версии всех пакетов, поэтому повторная сборка даёт тот же набор пакетов.
 # psycopg[binary] поставляется готовым колесом, компилятор не нужен.
-COPY requirements.txt .
-RUN pip install -r requirements.txt
+COPY requirements.txt requirements.lock ./
+RUN pip install -r requirements.txt -c requirements.lock
 
 COPY . .
 

@@ -3,11 +3,14 @@
 
   * «Оплата» — клиент оплачивает собственную запись (ЛР №3, табл. 1.7);
   * действия администратора со значком «Оплата» на странице «Записи и оплаты»:
-    «Отметить оплаченной» и «Оформить возврат» (ЛР №3, табл. 1.11, п. 7).
+    «Отметить оплаченной» и «Оформить возврат» (ЛР №3, табл. 1.11, п. 7),
+    а также проверка платежей «Требует проверки»: «Списание подтверждено» / «Не списано».
 """
 from django.contrib import messages
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils.http import url_has_allowed_host_and_scheme
+from django.views.decorators.cache import never_cache
+from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_POST
 
 from accounts.decorators import role_required
@@ -33,6 +36,12 @@ def _already_done(appointment, data):
     return any(p.external_id == key and p.status == Payment.Status.PAID for p in appointment.payments.all())
 
 
+# Поля карты, которые нельзя показывать в отчётах об ошибках и возвращать в форму
+CARD_SECRET_FIELDS = ("card_number", "cvc")
+
+
+@sensitive_post_parameters("card_number", "cvc", "expiry", "holder")
+@never_cache
 @role_required("client")
 def pay(request, appointment_id):
     """Страница «Оплата»: только своя запись, иначе 404 (защита от подмены номера в адресе)."""
@@ -65,12 +74,16 @@ def pay(request, appointment_id):
                     operation_id=form.cleaned_data["operation_id"],
                 )
             except services.PaymentError as exc:
-                # Ошибка шлюза или повторная оплата: новая попытка получает новый идентификатор операции
+                # Номер карты и CVC не возвращаются в форму. Новый идентификатор операции —
+                # только если прежняя операция завершена; при неизвестном результате
+                # повтор идёт с тем же ключом, и банк не спишет деньги дважды
                 data = request.POST.copy()
-                data["operation_id"] = services.new_operation_id()
-                data.pop("cvc", None)
+                for name in CARD_SECRET_FIELDS:
+                    data.pop(name, None)
+                if not exc.retry_same_key:
+                    data["operation_id"] = services.new_operation_id()
                 form = PaymentForm(data, available_kinds=_available_kinds(appointment))
-                form.is_valid()
+                form.errors.clear()
                 form.add_error(None, str(exc))
             else:
                 label = "Услуга оплачена" if kind == Payment.Kind.SERVICE else "Приём оплачен"
@@ -103,6 +116,8 @@ def pay(request, appointment_id):
         "form": form,
         "kinds": kinds,
         "amount": amounts.get(kind_value, amounts[available[0]]),
+        # Свежий запрос: платежи записи были загружены (prefetch) до попытки оплаты
+        "awaiting_check": appointment.payments.filter(status__in=services.RETRYABLE).exists(),
     })
 
 
@@ -145,5 +160,24 @@ def admin_refund(request, payment_id):
         messages.success(
             request, f"Возврат оформлен: запись №{payment.appointment_id}, "
                      f"{payment.get_kind_display().lower()}, {rub(payment.amount)}"
+        )
+    return _back(request)
+
+
+@role_required("admin")
+@require_POST
+def admin_resolve(request, payment_id):
+    """Проверка платежа «Требует проверки» после сверки с банком: списание подтверждено или нет."""
+    payment = get_object_or_404(Payment, pk=payment_id)
+    charged = request.POST.get("charged") == "1"
+    try:
+        services.resolve_unknown(payment, charged, actor=request.user, request=request)
+    except services.PaymentError as exc:
+        messages.error(request, f"Запись №{payment.appointment_id}: {exc}")
+    else:
+        result = "списание подтверждено, платёж оплачен" if charged else "деньги не списаны, платёж закрыт"
+        messages.success(
+            request, f"Запись №{payment.appointment_id}, {payment.get_kind_display().lower()}, "
+                     f"{rub(payment.amount)}: {result}"
         )
     return _back(request)
