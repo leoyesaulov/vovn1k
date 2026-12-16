@@ -2,6 +2,7 @@
 Тесты расписания: страница «Расписание врача» (табл. 1.4) и «Врач: расписание»
 (табл. 1.9, тест-кейс TC-07 ЛР №4).
 """
+import re
 from datetime import time, timedelta
 
 from django.test import TestCase
@@ -199,7 +200,7 @@ class PublicScheduleTests(ScheduleFixture):
         states = {i["slot"].pk: i["state"] for i in page.context["current_day"]["slots"]}
         self.assertEqual(states[self.slot11.pk], "free")
         self.assertEqual(states[self.slot12.pk], "busy")
-        self.assertContains(page, "Для записи потребуется войти")
+        self.assertContains(page, "Для записи необходимо войти в аккаунт")
         self.assertContains(page, self.service.name)
 
     def test_week_switcher_limits(self):
@@ -239,5 +240,73 @@ class PublicScheduleTests(ScheduleFixture):
     def test_week_label(self):
         from datetime import date
 
-        self.assertEqual(services.week_label(date(2026, 12, 14)), "14–20 декабря 2026")
+        self.assertEqual(services.week_label(date(2026, 12, 14)), "14 – 20 декабря 2026")
         self.assertEqual(services.week_label(date(2026, 12, 28)), "28 декабря 2026 – 3 января 2027")
+
+
+class PublicSchedulePageStructureTests(ScheduleFixture):
+    """Макет p06: карточка врача, неделя, 7 плиток дней, слоты, блок «Ваша запись»."""
+
+    def test_structure_and_copy(self):
+        page = self.client.get(self.public_url())
+        content = page.content.decode()
+        self.assertContains(page, "К списку врачей")
+        self.assertContains(page, f'href="{reverse("catalog:doctors")}"')
+        self.assertContains(page, f'<h1 class="card__title doctor-head__name" id="doctor-name">{self.doctor.full_name}</h1>', html=True)
+        self.assertContains(page, "avatar--large")
+        self.assertContains(page, services.week_label(self.monday))
+        self.assertEqual(len(re.findall(r'class="day-tab[ "]', content)), 7)
+        self.assertContains(page, "day-tab--active")
+        self.assertContains(page, "day-tab--disabled")
+        self.assertContains(page, 'class="slots"')
+        self.assertContains(page, "slot--busy")
+        for text in ("Свободно", "Занято", "Выбрано", "Ваша запись", "Врач", "Дата", "Время", "Стоимость"):
+            self.assertContains(page, text)
+        self.assertContains(page, self.doctor.user.short_name)
+        self.assertContains(page, f'data-date="{services.summary_day_label(self.day)}"')
+        self.assertContains(page, 'data-time="11:00"')
+        self.assertContains(page, 'id="summary-date"')
+        # Ровно одна янтарная кнопка — «Записаться»
+        self.assertEqual(content.count("btn--accent"), 1)
+        # Комментарий — необязательное поле: он переносится на страницу «Запись на приём»
+        self.assertContains(page, 'name="comment"')
+        self.assertNotContains(page, "style=")
+
+    def test_client_does_not_see_login_note(self):
+        self.client.force_login(make_client("Кузнецов"))
+        page = self.client.get(self.public_url())
+        self.assertNotContains(page, "Для записи необходимо войти в аккаунт")
+        self.assertTrue(page.context["can_book"])
+
+    def test_summary_day_label(self):
+        from datetime import date
+
+        self.assertEqual(services.summary_day_label(date(2026, 10, 21)), "21 октября, среда")
+
+
+class MySchedulePageStructureTests(ScheduleFixture):
+    """Макет p11: «Моё расписание» — сетка недели и карточка «Шаблон недели»."""
+
+    def test_structure_and_copy(self):
+        self.client.force_login(self.doctor.user)
+        page = self.client.get(reverse("schedule:my_schedule") + f"?week={self.monday.isoformat()}")
+        content = page.content.decode()
+        self.assertContains(page, '<h1 class="page-title">Моё расписание</h1>', html=True)
+        self.assertContains(page, "Нажмите на ячейку, чтобы открыть или закрыть время приёма")
+        self.assertContains(page, 'class="grid-2"')
+        self.assertContains(page, services.week_label(self.monday))
+        self.assertContains(page, "cell--free")
+        self.assertContains(page, "cell--closed")
+        self.assertContains(page, "cell--busy")
+        # Занятая ячейка: фамилия и инициал пациента — «Смирнова И.»
+        self.assertContains(page, f"{self.patient.last_name} {self.patient.first_name[0]}.")
+        for text in ("Свободно", "Занято записью", "Закрыто", "Шаблон недели", "Рабочие дни", "Время с", "Время по",
+                     "Длительность приёма", "30 минут", "Применить к неделе", "Сохранить расписание",
+                     "Есть несохранённые изменения"):
+            self.assertContains(page, text)
+        self.assertEqual(content.count('class="day-pill"'), 7)
+        # Кнопка «Сохранить расписание» в правой карточке отправляет форму сетки
+        self.assertContains(page, 'form="cells-form"')
+        self.assertEqual(content.count("btn--accent"), 1)
+        self.assertNotContains(page, "style=")
+        self.assertNotContains(page, "container--wide")

@@ -2,30 +2,36 @@
 {% load static audit_labels %}
 {% block title %}Журнал событий{% endblock %}
 {% block head %}<link rel="stylesheet" href="{% static 'audit/journal.css' %}">{% endblock %}
-{% block container_class %}container--wide{% endblock %}
-{% block header_class %}container--wide{% endblock %}
-{% block footer_class %}container--wide{% endblock %}
 {% block content %}
-<h1 class="page-title">Журнал событий</h1>
-<p class="page-subtitle">Входы, изменения записей, платежи и действия администратора. Записи журнала не изменяются и не удаляются.</p>
-
-<form class="toolbar" method="get" action="{% url 'audit:journal' %}" role="search">
-  {% include "includes/field.html" with field=form.action %}
-  {% include "includes/field.html" with field=form.q %}
-  {% include "includes/field.html" with field=form.date_from %}
-  {% include "includes/field.html" with field=form.date_to %}
-  <div class="row journal-actions">
-    <button class="btn" type="submit">Показать</button>
-    {% if filtered %}<a class="btn btn--text" href="{% url 'audit:journal' %}">Сбросить</a>{% endif %}
+{# Макета нет — страница собрана по правилам шаблона сайта s3: заголовок, фильтры в карточке, таблица, страницы #}
+<div class="page-head">
+  <div>
+    <h1 class="page-title">Журнал событий</h1>
+    <p class="page-subtitle">Входы, изменения записей, платежи и действия администратора. Записи журнала не изменяются и не удаляются.</p>
   </div>
+</div>
+
+<form class="card filter-card journal-filters" method="get" action="{% url 'audit:journal' %}" role="search" aria-label="Фильтры журнала">
+  <div class="toolbar">
+    {% include "includes/field.html" with field=form.action extra_class="journal-filters__action" %}
+    {% include "includes/field.html" with field=form.q extra_class="field--search journal-filters__user" %}
+    {% include "includes/field.html" with field=form.date_from extra_class="journal-filters__date" %}
+    {% include "includes/field.html" with field=form.date_to extra_class="journal-filters__date" %}
+    <div class="toolbar__buttons">
+      <button class="btn" type="submit">Показать</button>
+    </div>
+  </div>
+  {% if filtered %}
+    <div class="journal-filters__reset"><a class="btn btn--text btn--small" href="{% url 'audit:journal' %}">Сбросить фильтры</a></div>
+  {% endif %}
 </form>
 
-<p class="muted small" aria-live="polite">
+<p class="muted small journal-count" aria-live="polite">
   {% if page.paginator.count %}Найдено событий: {{ page.paginator.count }}{% if page.paginator.num_pages > 1 %} · страница {{ page.number }} из {{ page.paginator.num_pages }}{% endif %}{% else %}Событий не найдено.{% endif %}
 </p>
 
 {% if page.object_list %}
-<div class="table-wrap">
+<div class="table-wrap journal-wrap">
   <table class="table journal-table">
     <caption class="sr-only">События журнала, новые сверху</caption>
     <thead>
@@ -40,18 +46,18 @@
     <tbody>
       {% for e in page.object_list %}
       <tr{% if e.action == "auth.login_failed" %} class="journal-row--warn"{% endif %}>
-        <td class="nowrap">{{ e.created_at|date:"d.m.Y H:i:s" }}</td>
+        <td class="nowrap"><span class="journal-table__date">{{ e.created_at|date:"d.m.Y" }}</span><span class="sub">{{ e.created_at|date:"H:i:s" }}</span></td>
         <td>
           {% if e.user %}
             {{ e.user.short_name }}
-            <div class="small muted">{{ e.user.get_role_display }} · {{ e.user.email }}</div>
+            <span class="sub">{{ e.user.get_role_display }} · {{ e.user.email }}</span>
           {% else %}
             <span class="muted">Гость</span>
           {% endif %}
         </td>
         <td>
-          {{ e.action|action_label }}
-          <div class="small muted"><code>{{ e.action }}</code></div>
+          <span class="badge badge--{{ e.action|action_badge }}">{{ e.action|action_label }}</span>
+          <span class="sub"><code>{{ e.action }}</code></span>
         </td>
         <td>{{ e.object|object_label|default:"—" }}</td>
         <td class="nowrap">{{ e.ip|default:"—" }}</td>
@@ -61,19 +67,7 @@
   </table>
 </div>
 
-{% if page.has_other_pages %}
-<nav class="pagination" aria-label="Страницы журнала">
-  {% if page.has_previous %}
-    <a class="btn btn--outline btn--small" href="{% querystring page=1 %}" aria-label="Первая страница">«</a>
-    <a class="btn btn--outline btn--small" href="{% querystring page=page.previous_page_number %}">Назад</a>
-  {% endif %}
-  <span class="pagination__label">Страница {{ page.number }} из {{ page.paginator.num_pages }}</span>
-  {% if page.has_next %}
-    <a class="btn btn--outline btn--small" href="{% querystring page=page.next_page_number %}">Вперёд</a>
-    <a class="btn btn--outline btn--small" href="{% querystring page=page.paginator.num_pages %}" aria-label="Последняя страница">»</a>
-  {% endif %}
-</nav>
-{% endif %}
+{% include "includes/pagination.html" with label="Страницы журнала" %}
 {% else %}
 <div class="card empty">Событий не найдено. Измените условия отбора.</div>
 {% endif %}

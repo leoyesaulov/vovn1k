@@ -14,6 +14,9 @@ ACTION_LABELS = {
     "auth.login_failed": "Неудачная попытка входа",
     "auth.login_throttled": "Вход заблокирован: слишком много попыток",
     "auth.logout": "Выход из системы",
+    "auth.password_reset_request": "Запрос восстановления пароля",
+    "auth.password_reset_throttled": "Восстановление пароля: слишком много запросов",
+    "auth.password_reset": "Пароль изменён по ссылке из письма",
     # Записи на приём
     "appointment.create": "Запись создана",
     "appointment.change": "Запись изменена",
@@ -69,7 +72,7 @@ OBJECT_LABELS = {
 }
 
 # Подробности платежа в тексте объекта: «Payment#12 service 1500.00 card»
-DETAIL_LABELS = {"service": "услуга", "visit": "приём", "card": "картой", "cash": "в кассе"}
+DETAIL_LABELS = {"service": "услуга", "visit": "приём", "card": "картой", "sbp": "через СБП", "cash": "в кассе"}
 
 OBJECT_RE = re.compile(r"^(?P<model>[A-Za-z_]+)#(?P<pk>\d+)(?P<rest>(?:\s.*)?)$")
 
@@ -88,6 +91,25 @@ def object_label(value):
     label = f"{OBJECT_LABELS.get(model, model)} №{match.group('pk')}"
     rest = [DETAIL_LABELS.get(word, word) for word in match.group("rest").split()]
     return f"{label} ({', '.join(rest)})" if rest else label
+
+
+# Цвет метки события в журнале: сбои — красный, отмены и удаления — оранжевый,
+# успешная оплата и ответы — зелёный, остальное — синий. Текст метки обязателен.
+ERROR_SUFFIXES = ("_failed", ".failed", ".error", "_throttled", ".unknown", ".resolve_error")
+WARNING_SUFFIXES = (".cancel", ".delete", ".close", ".refund", ".refunded")
+SUCCESS_CODES = {"payment.paid", "payment.mark_paid", "payment.resolve_paid", "ticket.answer"}
+
+
+def action_color(code):
+    """Цвет метки (badge--…) для кода действия."""
+    code = code or ""
+    if code.endswith(ERROR_SUFFIXES):
+        return "red"
+    if code.endswith(WARNING_SUFFIXES):
+        return "orange"
+    if code in SUCCESS_CODES:
+        return "green"
+    return "blue"
 
 
 def action_choices(extra_codes=()):

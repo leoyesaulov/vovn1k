@@ -1,8 +1,8 @@
 """
 Страницы модуля «Записи»:
   * «Запись на приём» — создание и изменение записи клиентом (ЛР №3, табл. 1.5);
-  * «Мои записи» — список записей клиента, удаление с возможностью отмены (табл. 1.6);
-  * «Врач: записи» — записи к врачу, перенос и отмена (табл. 1.10).
+  * «Мои записи» — записи клиента по вкладкам, удаление с возможностью отмены (табл. 1.6);
+  * «Записи пациентов» — записи к врачу, перенос и отмена (табл. 1.10).
 
 Каждое представление проверяет роль (role_required), выборки ограничены
 текущим пользователем, все изменения выполняются только методом POST.
@@ -11,6 +11,7 @@ from datetime import time, timedelta
 from urllib.parse import urlencode
 
 from django.contrib import messages
+from django.core.paginator import Paginator
 from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -51,30 +52,62 @@ def _initial_from_post(data):
 
 # --- Клиент: «Мои записи» ------------------------------------------------------
 
+# Вкладки «Мои записи» (макет p08): ?tab=upcoming|past|cancelled
+MY_TABS = (
+    ("upcoming", "Предстоящие"),
+    ("past", "Прошедшие"),
+    ("cancelled", "Отменённые"),
+)
+MY_EMPTY = {
+    "upcoming": "Предстоящих записей нет.",
+    "past": "Прошедших записей нет.",
+    "cancelled": "Отменённых записей нет.",
+}
+
+
+def _my_tab(appt, now):
+    if not appt.is_active:
+        return "cancelled"
+    return "upcoming" if appt.slot.start_at >= now else "past"
+
+
 @role_required("client")
 def my(request):
-    """«Мои записи»: ближайшие сверху, прошедшие и отменённые — ниже серым."""
-    items = list(
+    """«Мои записи»: вкладки «Предстоящие (N) | Прошедшие | Отменённые»."""
+    tab = request.GET.get("tab") or "upcoming"
+    if tab not in dict(MY_TABS):
+        tab = "upcoming"
+    all_items = list(
         Appointment.objects.filter(client=request.user)
         .select_related("slot__doctor__user", "slot__doctor__specialty", "service")
         .prefetch_related("payments")
     )
     now = timezone.now()
-    upcoming = sorted((a for a in items if a.is_active and a.slot.start_at >= now), key=lambda a: a.slot.start_at)
-    archive = sorted(
-        (a for a in items if not (a.is_active and a.slot.start_at >= now)),
-        key=lambda a: a.slot.start_at,
-        reverse=True,
-    )
+    groups = {key: [] for key, _ in MY_TABS}
+    for a in all_items:
+        groups[_my_tab(a, now)].append(a)
+    # Предстоящие — ближайшие сверху; прошедшие и отменённые — последние сверху
+    items = sorted(groups[tab], key=lambda a: a.slot.start_at, reverse=tab != "upcoming")
     for a in items:
         a.can_edit = a.is_active and a.slot.start_at >= now
-        a.can_delete = a.is_active and a.slot.start_at >= now and not a.is_paid
+        a.can_delete = a.can_edit and not a.is_paid
         # «Оплатить» ведёт к оплате услуги (на странице оплаты можно выбрать и приём)
         a.can_pay = a.is_active and not a.is_service_paid
+    tabs = [
+        {
+            "key": key,
+            "label": f"{label} ({len(groups[key])})" if key == "upcoming" else label,
+            "count": len(groups[key]),
+            "active": key == tab,
+        }
+        for key, label in MY_TABS
+    ]
     return render(request, "appointments/my.html", {
         "title": "Мои записи",
-        "upcoming": upcoming,
-        "archive": archive,
+        "tab": tab,
+        "tabs": tabs,
+        "items": items,
+        "empty_text": MY_EMPTY[tab],
     })
 
 
@@ -174,13 +207,50 @@ def _save_booking(request, appt):
     return _render_booking(request, form, appt, alternatives)
 
 
+def _summary(form, appt=None, doctor=None):
+    """
+    «Сводка записи» (макет p07): врач, услуга, дата и время, стоимость —
+    по текущему состоянию формы. В браузере сводку обновляет booking.js.
+    """
+    doctor = doctor or form.doctor_obj
+    service = None
+    if "service" in form.fields:
+        service_id = parse_pk(form._raw("service"))
+        if service_id is not None and doctor is not None:
+            service = doctor.services.filter(pk=service_id).first()
+    elif appt is not None:
+        service = appt.service
+    slot = None
+    slot_id = parse_pk(form._raw("slot"))
+    if slot_id is not None and doctor is not None:
+        slot = Slot.objects.filter(pk=slot_id, doctor=doctor).first()
+    if slot is not None:
+        local = timezone.localtime(slot.start_at)
+        when = f"{local:%d.%m.%Y}, {local:%H:%M}"
+    elif form.day is not None:
+        when = f"{form.day:%d.%m.%Y}"
+    else:
+        when = ""
+    price = None
+    if service is not None:
+        # Цена записи зафиксирована при записи; при смене услуги — цена новой услуги
+        price = appt.price if appt is not None and appt.service_id == service.pk else service.price
+    return {
+        "doctor": doctor.user.short_name if doctor is not None else "",
+        "service": service.name if service is not None else "",
+        "when": when,
+        "price": price,
+    }
+
+
 def _render_booking(request, form, appt, alternatives=None):
     paid = appt is not None and appt.is_paid
     return render(request, "appointments/form.html", {
-        "title": "Изменение записи" if appt else "Запись на приём",
+        "title": f"Редактирование записи №{appt.pk}" if appt else "Запись на приём",
         "form": form,
         "appointment": appt,
         "is_paid": paid,
+        "summary": _summary(form, appt),
         "alternatives": alternatives,
         "options_url": reverse("appointments:options"),
         "today": schedule.today(),
@@ -266,7 +336,7 @@ def options(request):
     })
 
 
-# --- Врач: «Записи» -------------------------------------------------------------
+# --- Врач: «Записи пациентов» -------------------------------------------------
 
 def _doctor_of(user):
     doctor = Doctor.objects.select_related("user").filter(user=user).first()
@@ -275,13 +345,20 @@ def _doctor_of(user):
     return doctor
 
 
+DOCTOR_PAGE_SIZE = 10
+
+
 @role_required("doctor")
 def doctor_list(request):
-    """Записи к врачу: фильтр по дате (по умолчанию сегодня) или все предстоящие; фильтр по статусу."""
+    """
+    Записи к врачу: фильтр по дате (по умолчанию сегодня) или все предстоящие,
+    по статусу и по фамилии пациента; по 10 записей на странице.
+    """
     doctor = _doctor_of(request.user)
     scope = request.GET.get("scope") or "day"
     day = schedule.parse_date(request.GET.get("date")) or schedule.today()
     status = request.GET.get("status") or ""
+    patient = (request.GET.get("patient") or "").strip()[:100]
     qs = (
         Appointment.objects.filter(slot__doctor=doctor)
         .select_related("client", "service", "slot")
@@ -300,19 +377,29 @@ def doctor_list(request):
         qs = qs.filter(status=status)
     else:
         status = ""
+    if patient:
+        qs = qs.filter(client__last_name__icontains=patient)
+    page = Paginator(qs, DOCTOR_PAGE_SIZE).get_page(request.GET.get("page"))
     now = timezone.now()
-    items = list(qs)
+    items = list(page.object_list)
     for a in items:
         a.can_manage = a.is_active and a.slot.start_at >= now
         # Оплаченную запись отменяет только администратор, оформив возврат
         a.can_cancel = a.can_manage and not a.is_paid
+    # Параметры фильтра без номера страницы — для ссылок «предыдущий/следующий день»
+    keep = urlencode({k: v for k, v in (("status", status), ("patient", patient)) if v})
     return render(request, "appointments/doctor_list.html", {
-        "title": "Врач: записи",
+        "title": "Записи пациентов",
         "doctor": doctor,
         "items": items,
+        "page": page,
+        "page_range": page.paginator.get_elided_page_range(page.number, on_each_side=2, on_ends=1),
+        "ellipsis": Paginator.ELLIPSIS,
         "day": day,
         "scope": scope,
         "status": status,
+        "patient": patient,
+        "keep": keep,
         "statuses": Appointment.Status.choices,
         "day_label": schedule.day_label(day),
         "prev_day": day - timedelta(days=1),
@@ -368,10 +455,11 @@ def doctor_edit(request, pk):
             doctor=doctor, current_slot=appt.slot,
         )
     return render(request, "appointments/doctor_edit.html", {
-        "title": "Перенос записи",
+        "title": f"Изменение записи №{appt.pk}",
         "form": form,
         "appointment": appt,
         "doctor": doctor,
+        "summary": _summary(form, appt, doctor=doctor),
         "alternatives": alternatives,
         "options_url": reverse("appointments:options"),
         "back_url": _doctor_back_url(request, appt),

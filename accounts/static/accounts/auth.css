@@ -1,0 +1,24 @@
+/*
+ * Страницы входа, регистрации и восстановления пароля (макеты ЛР №3 p02, p03).
+ * Только токены из static/css/app.css; отступы кратны 4 px.
+ */
+
+/* Карточка по центру (p03): заголовок 22 px по центру внутри карточки */
+.auth-card { margin-top: 20px; }
+.auth-card > .page-title { font-size: var(--font-size-h2); text-align: center; margin: 0 0 16px; }
+.auth-text { color: var(--text-muted); text-align: center; margin: 0 0 24px; }
+
+/* Баннер ошибки: значок ✕ и текст слева */
+.auth-alert { justify-content: flex-start; gap: 12px; margin-bottom: 24px; }
+.auth-alert svg { flex: none; }
+
+/* Строка «Запомнить меня — Забыли пароль?» */
+.auth-options { justify-content: space-between; margin: -8px 0 24px; }
+.auth-options .field { margin-bottom: 0; }
+.auth-link { font-weight: 500; text-decoration: none; }
+.auth-link:hover { text-decoration: underline; }
+
+/* «Нет аккаунта? Зарегистрироваться» / «Уже есть аккаунт? Войти» */
+.auth-switch { text-align: center; color: var(--text-muted); margin: 20px 0 0; }
+.auth-switch a { font-weight: 500; text-decoration: none; }
+.auth-switch a:hover { text-decoration: underline; }

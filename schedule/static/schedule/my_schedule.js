@@ -1,5 +1,6 @@
 /*
- * «Врач: расписание» (ЛР №3, табл. 1.9; руководство, операция 8).
+ * «Моё расписание» (макет p11; ЛР №3, табл. 1.9; руководство, операция 8).
+ *  - ячейка меняет цвет: свободно (cell--free) / закрыто (cell--closed);
  *  - кнопка «Сохранить расписание» активна, только если есть изменения,
  *    при изменениях показан текст «Есть несохранённые изменения»;
  *  - занятая ячейка не закрывается (короткая подсказка при нажатии);
@@ -21,7 +22,10 @@
       dirty = false;
       boxes.forEach(function (b, i) {
         var changed = b.checked !== initial[i];
-        b.closest(".cell").classList.toggle("cell--changed", changed);
+        var cell = b.closest(".cell");
+        cell.classList.toggle("cell--changed", changed);
+        cell.classList.toggle("cell--free", b.checked);
+        cell.classList.toggle("cell--closed", !b.checked);
         b.setAttribute("aria-label", b.getAttribute("aria-label").replace(/ — .*$/, "") +
           (b.checked ? " — открыт для записи" : " — закрыт"));
         if (changed) dirty = true;
@@ -48,6 +52,18 @@
       cell.addEventListener("click", hint);
       cell.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); hint(); } });
     });
+  }
+
+  // Сетка прокручивается внутри карточки: сразу показываем первый час приёма
+  var wrap = document.querySelector(".sched-wrap");
+  if (wrap) {
+    var rows = wrap.querySelectorAll("tbody tr");
+    for (var r = 0; r < rows.length; r++) {
+      if (rows[r].querySelector(".cell--free, .cell--busy")) {
+        if (r > 0) wrap.scrollTop = rows[r].offsetTop - wrap.querySelector("thead").offsetHeight;
+        break;
+      }
+    }
   }
 
   // Предупреждение при уходе со страницы с несохранёнными изменениями

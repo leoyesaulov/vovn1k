@@ -3,30 +3,39 @@
 {% block head %}<link rel="stylesheet" href="{% static 'appointments/appointments.css' %}">{% endblock %}
 {% block content %}
 <h1 class="page-title">Записи пациентов</h1>
-<p class="page-subtitle">{{ doctor.full_name }}. {% if scope == "upcoming" %}Все предстоящие записи.{% else %}Записи на {{ day_label }}.{% endif %}</p>
+<p class="page-subtitle">{% if scope == "upcoming" %}Все предстоящие записи{% else %}Записи на {{ day_label }}{% endif %}</p>
 
-<form class="toolbar filters" method="get" action="{% url 'appointments:doctor_list' %}" role="search">
-  {# 1. Фильтр «Дата»: по умолчанию сегодня #}
-  <div class="field">
-    <label class="field__label" for="f-date">Дата</label>
-    <input type="date" id="f-date" name="date" value="{{ day|date:'Y-m-d' }}" data-autosubmit>
-  </div>
-  {# 2. Фильтр «Статус» #}
-  <div class="field">
-    <label class="field__label" for="f-status">Статус</label>
-    <select id="f-status" name="status" data-autosubmit>
-      <option value="">Все статусы</option>
-      {% for value, label in statuses %}<option value="{{ value }}" {% if status == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
-    </select>
-  </div>
-  <div class="row">
-    <button class="btn btn--outline" type="submit" name="scope" value="day">Показать</button>
-    <a class="btn btn--text" href="?date={{ prev_day|date:'Y-m-d' }}{% if status %}&amp;status={{ status }}{% endif %}" aria-label="Предыдущий день">←</a>
-    <a class="btn btn--text" href="?date={{ today|date:'Y-m-d' }}{% if status %}&amp;status={{ status }}{% endif %}">Сегодня</a>
-    <a class="btn btn--text" href="?date={{ next_day|date:'Y-m-d' }}{% if status %}&amp;status={{ status }}{% endif %}" aria-label="Следующий день">→</a>
-    <a class="btn btn--text" {% if scope == 'upcoming' %}aria-current="true"{% endif %} href="?scope=upcoming{% if status %}&amp;status={{ status }}{% endif %}">Все предстоящие</a>
-  </div>
-</form>
+<section class="card filter-card" aria-label="Фильтр записей">
+  <form class="toolbar doctor-filters" method="get" action="{% url 'appointments:doctor_list' %}" role="search">
+    {# 1. Фильтр «Дата»: по умолчанию сегодня #}
+    <div class="field">
+      <label class="field__label" for="f-date">Дата</label>
+      <input type="date" id="f-date" name="date" value="{{ day|date:'Y-m-d' }}" data-autosubmit>
+    </div>
+    {# 2. Фильтр «Статус» #}
+    <div class="field">
+      <label class="field__label" for="f-status">Статус</label>
+      <select id="f-status" name="status" data-autosubmit>
+        <option value="">Все статусы</option>
+        {% for value, label in statuses %}<option value="{{ value }}" {% if status == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+      </select>
+    </div>
+    {# Поиск по фамилии пациента #}
+    <div class="field field--search doctor-filters__patient">
+      <label class="field__label" for="f-patient">Пациент</label>
+      <input type="search" id="f-patient" name="patient" value="{{ patient }}" placeholder="Фамилия" maxlength="100">
+    </div>
+    <button class="btn" type="submit" name="scope" value="day">Показать</button>
+  </form>
+</section>
+
+{# Переход по дням и все предстоящие записи #}
+<nav class="row day-nav" aria-label="Выбор дня">
+  <a class="btn btn--text btn--small" href="?date={{ prev_day|date:'Y-m-d' }}{% if keep %}&amp;{{ keep }}{% endif %}" aria-label="Предыдущий день">← Предыдущий день</a>
+  <a class="btn btn--text btn--small" href="?date={{ today|date:'Y-m-d' }}{% if keep %}&amp;{{ keep }}{% endif %}"{% if scope == 'day' and day == today %} aria-current="true"{% endif %}>Сегодня</a>
+  <a class="btn btn--text btn--small" href="?date={{ next_day|date:'Y-m-d' }}{% if keep %}&amp;{{ keep }}{% endif %}" aria-label="Следующий день">Следующий день →</a>
+  <a class="btn btn--text btn--small" href="?scope=upcoming{% if keep %}&amp;{{ keep }}{% endif %}"{% if scope == 'upcoming' %} aria-current="true"{% endif %}>Все предстоящие</a>
+</nav>
 
 {# 3. Таблица записей: раньше по времени — выше #}
 {% if items %}
@@ -38,34 +47,34 @@
         <th scope="col">Время</th>
         <th scope="col">Пациент</th>
         <th scope="col">Услуга</th>
-        <th scope="col">Комментарий</th>
         <th scope="col">Статус</th>
-        <th scope="col" class="actions"><span class="sr-only">Действия</span></th>
+        <th scope="col" class="actions">Действия</th>
       </tr>
     </thead>
     <tbody>
       {% for a in items %}
       <tr class="{% if not a.is_active %}is-cancelled{% endif %}">
-        <td>{% if scope == "upcoming" %}{{ a.slot.start_at|date:"d.m.Y" }} {% endif %}<strong>{{ a.slot.start_at|time:"H:i" }}</strong></td>
-        <td>{{ a.client.full_name }}<div class="small muted patient-phone">{% if a.client.phone %}<a href="tel:{{ a.client.phone }}">{{ a.client.phone_display }}</a>{% else %}телефон не указан{% endif %}</div></td>
-        <td>{{ a.service.name }}</td>
-        <td class="comment-cell small">{{ a.comment|default:"—" }}</td>
+        <td>{% if scope == "upcoming" %}<span class="small">{{ a.slot.start_at|date:"d.m.Y" }}</span>{% endif %}{{ a.slot.start_at|time:"H:i" }}</td>
+        <td><span class="appt-strong">{{ a.client.full_name }}</span><span class="small patient-phone">{% if a.client.phone %}<a href="tel:{{ a.client.phone }}">{{ a.client.phone_display }}</a>{% else %}телефон не указан{% endif %}</span></td>
+        <td>{{ a.service.name }}{% if a.comment %}<span class="small comment-cell">{{ a.comment }}</span>{% endif %}</td>
         <td>{{ a.status|badge }}</td>
         <td class="actions">
           {% if a.can_manage %}
+          <div class="appt-actions">
             {# 4. «Изменить» — выбрать другое свободное время #}
-            <a class="btn btn--outline btn--small" href="{% url 'appointments:doctor_edit' a.pk %}?back_date={{ day|date:'Y-m-d' }}">Изменить</a>
+            <a class="btn btn--outline btn--small" href="{% url 'appointments:doctor_edit' a.pk %}?back_date={{ day|date:'Y-m-d' }}" aria-label="Изменить запись {{ a.client.short_name }} {{ a.slot.start_at|time:'H:i' }}">Изменить</a>
             {# 5. «Отменить» — с подтверждением #}
             {% if a.can_cancel %}
             <form class="inline-form" method="post" action="{% url 'appointments:doctor_cancel' a.pk %}"
                   data-confirm="Отменить запись пациента {{ a.client.short_name }} на {{ a.slot.start_at|date:'d.m.Y' }} {{ a.slot.start_at|time:'H:i' }}? Время освободится.">
               {% csrf_token %}
               {% if scope == "day" %}<input type="hidden" name="back_date" value="{{ day|date:'Y-m-d' }}">{% endif %}
-              <button class="btn btn--danger btn--small" type="submit">Отменить</button>
+              <button class="btn btn--danger btn--small" type="submit" aria-label="Отменить запись {{ a.client.short_name }} {{ a.slot.start_at|time:'H:i' }}">Отменить</button>
             </form>
             {% else %}
             <span class="small muted" title="Оплаченную запись может отменить только администратор (с возвратом оплаты)">Оплачена — отмена через администратора</span>
             {% endif %}
+          </div>
           {% endif %}
         </td>
       </tr>
@@ -73,7 +82,12 @@
     </tbody>
   </table>
 </div>
+
+<div class="table-footer">
+  <span class="pagination__label">Показано {{ items|length }} из {{ page.paginator.count }}</span>
+  {% include "includes/pagination.html" with label="Страницы записей пациентов" %}
+</div>
 {% else %}
-<div class="card empty">{% if scope == "upcoming" %}Предстоящих записей нет.{% else %}На выбранную дату записей нет.{% endif %}</div>
+<div class="card empty">{% if patient or status %}Записи не найдены. Измените условия отбора.{% elif scope == "upcoming" %}Предстоящих записей нет.{% else %}На выбранную дату записей нет.{% endif %}</div>
 {% endif %}
 {% endblock %}

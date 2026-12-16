@@ -9,7 +9,8 @@
   * карта, оканчивающаяся на 0127, имитирует потерю ответа банка: деньги списаны,
     но клиника получает неопределённый результат (uncertain=True); повторный
     запрос с тем же ключом возвращает успех — так работает идемпотентность банка;
-  * остальные корректные карты (например, 4111 1111 1111 1111) проходят успешно.
+  * остальные корректные карты (например, 4111 1111 1111 1111) проходят успешно;
+  * оплата через СБП всегда проходит успешно (клиент «подтвердил» перевод по QR-коду).
 Повторный запрос с тем же ключом идемпотентности возвращает прежний результат.
 """
 from .base import GatewayResult, PaymentGateway
@@ -25,6 +26,7 @@ UNCERTAIN_MESSAGE = "Банк не подтвердил результат оп�
 
 class StubGateway(PaymentGateway):
     mode = "stub"
+    supports_sbp = True
 
     def __init__(self):
         # Результаты операций по ключу идемпотентности (только в памяти процесса)
@@ -47,6 +49,11 @@ class StubGateway(PaymentGateway):
             result = GatewayResult(ok=True, external_id=idempotency_key)
         self._operations[idempotency_key] = result
         return result
+
+    def charge_sbp(self, amount, description, idempotency_key):
+        if idempotency_key not in self._operations:
+            self._operations[idempotency_key] = GatewayResult(ok=True, external_id=idempotency_key)
+        return self._operations[idempotency_key]
 
     def refund(self, external_id, amount):
         return GatewayResult(ok=True, external_id=external_id)

@@ -1,0 +1,14 @@
+{% comment %}
+Поле «Статус обращения» (макет p14, элемент 4). Принадлежит форме #status-form (атрибут form),
+поэтому может стоять внутри формы ответа: смена значения сразу сохраняет статус
+(если ответ уже набран, сначала спрашивается подтверждение, чтобы текст не потерялся).
+Статус «Отвечено» ставится автоматически при отправке ответа и вручную не выбирается.
+{% endcomment %}
+<div class="field">
+  <label class="field__label" for="id_status">Статус обращения</label>
+  <select id="id_status" name="status" form="status-form" data-status-select>
+    {% if selected.status == "answered" %}<option value="" selected disabled>Отвечено</option>{% endif %}
+    {% for value, label in status_choices %}<option value="{{ value }}"{% if value == selected.status %} selected{% endif %}>{{ label }}</option>{% endfor %}
+  </select>
+  <noscript><button class="btn btn--outline btn--small status-save" type="submit" form="status-form" data-no-guard>Сохранить статус</button></noscript>
+</div>

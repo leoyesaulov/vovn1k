@@ -35,7 +35,7 @@ from .models import Appointment
 PAGE_SIZE = 20
 
 PAYMENT_FILTER_CHOICES = [
-    ("", "Любая"),
+    ("", "Все"),
     ("paid", "Оплачена"),
     ("unpaid", "Не оплачена"),
     ("refunded", "Возврат"),
@@ -73,13 +73,13 @@ class AppointmentFilterForm(forms.Form):
 
     q = forms.CharField(
         label="Пациент", required=False, max_length=50,
-        widget=forms.TextInput(attrs={"type": "search", "placeholder": "Фамилия пациента", "maxlength": "50"}),
+        widget=forms.TextInput(attrs={"type": "search", "placeholder": "Фамилия", "maxlength": "50"}),
     )
     doctor = DoctorChoiceField(
         label="Врач", queryset=_doctors(active_only=False), required=False, empty_label="Все врачи"
     )
     status = forms.ChoiceField(
-        label="Статус записи", required=False, choices=[("", "Все статусы")] + Appointment.Status.choices
+        label="Статус записи", required=False, choices=[("", "Все")] + Appointment.Status.choices
     )
     payment = forms.ChoiceField(label="Оплата", required=False, choices=PAYMENT_FILTER_CHOICES)
     date_from = forms.DateField(label="Дата с", required=False, widget=forms.DateInput(attrs={"type": "date"}))
@@ -247,7 +247,11 @@ def admin_list(request):
         "title": "Администратор: записи и оплаты",
         "form": form,
         "page": page,
+        # Номера страниц ‹ 1 2 3 … 9 › (макет p13)
+        "page_range": page.paginator.get_elided_page_range(page.number, on_each_side=2, on_ends=1),
         "rows": rows,
+        # Фильтр по датам свёрнут под «Период приёма» и раскрыт, если даты заданы или введены с ошибкой
+        "period_open": bool(request.GET.get("date_from") or request.GET.get("date_to")),
         "filtered": bool(request.GET.get("q") or request.GET.get("doctor") or request.GET.get("status")
                          or request.GET.get("payment") or request.GET.get("date_from") or request.GET.get("date_to")),
     })

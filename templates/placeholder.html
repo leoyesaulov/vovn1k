@@ -1,5 +1,11 @@
 {% extends "base.html" %}
 {% block content %}
-<h1 class="page-title">{{ title }}</h1>
-<div class="card empty">Раздел в разработке.</div>
+{# Макета нет — по правилам шаблона сайта s3: заголовок над карточкой, белая карточка #}
+<div class="page-head">
+  <h1 class="page-title">{{ title }}</h1>
+</div>
+<div class="card empty">
+  <p>Раздел в разработке.</p>
+  <a class="btn btn--outline" href="{% url 'catalog:doctors' %}">К списку врачей</a>
+</div>
 {% endblock %}

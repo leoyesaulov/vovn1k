@@ -1,14 +1,24 @@
-{# Поле формы с подписью, подсказкой и ошибкой рядом с полем. Использование: {% include "includes/field.html" with field=form.email %} #}
+{% comment %}
+Контурное поле формы (макеты ЛР №3): подпись на рамке, подсказка и ошибка под полем.
+Использование: include "includes/field.html" with field=form.email
+Необязательно: help="текст подсказки", extra_class="field--search field--wide"
+{% endcomment %}
 {% if field.field.widget.input_type == "checkbox" %}
-<div class="field{% if field.errors %} field--invalid{% endif %}">
+<div class="field field--check-wrap{% if field.errors %} field--invalid{% endif %}{% if extra_class %} {{ extra_class }}{% endif %}">
   <div class="field--check">
     {{ field }}
     <label for="{{ field.id_for_label }}">{{ field.label }}{% if field.field.required %} <span class="req" aria-hidden="true">*</span>{% endif %}</label>
   </div>
   {% for error in field.errors %}<div class="field__error" id="{{ field.id_for_label }}_error">{{ error }}</div>{% endfor %}
 </div>
+{% elif field.field.widget.input_type == "radio" %}
+<fieldset class="field field--static{% if field.errors %} field--invalid{% endif %}{% if extra_class %} {{ extra_class }}{% endif %}">
+  <legend class="field__label">{{ field.label }}{% if field.field.required %} <span class="req" aria-hidden="true">*</span>{% endif %}</legend>
+  <div class="radio-row">{% for radio in field %}<label for="{{ radio.id_for_label }}">{{ radio.tag }} {{ radio.choice_label }}</label>{% endfor %}</div>
+  {% for error in field.errors %}<div class="field__error" id="{{ field.auto_id }}_error">{{ error }}</div>{% endfor %}
+</fieldset>
 {% else %}
-<div class="field{% if field.errors %} field--invalid{% endif %}">
+<div class="field field--outlined{% if field.errors %} field--invalid{% endif %}{% if extra_class %} {{ extra_class }}{% endif %}">
   <label class="field__label" for="{{ field.id_for_label }}">{{ field.label }}{% if field.field.required %} <span class="req" aria-hidden="true">*</span>{% endif %}</label>
   {{ field }}
   {% if help %}<div class="field__help">{{ help }}</div>{% elif field.help_text %}<div class="field__help">{{ field.help_text }}</div>{% endif %}

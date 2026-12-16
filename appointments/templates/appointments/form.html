@@ -2,11 +2,11 @@
 {% load static ui %}
 {% block head %}<link rel="stylesheet" href="{% static 'appointments/appointments.css' %}">{% endblock %}
 {% block content %}
-<h1 class="page-title">{% if appointment %}Изменение записи{% else %}Запись на приём{% endif %}</h1>
-<p class="page-subtitle">{% if appointment %}Измените врача, услугу, дату, время или комментарий и нажмите «Сохранить запись».{% else %}Проверьте данные и нажмите «Сохранить запись».{% endif %}</p>
+<h1 class="page-title">{% if appointment %}Редактирование записи №{{ appointment.pk }}{% else %}Запись на приём{% endif %}</h1>
+<p class="page-subtitle">{% if appointment %}Измените данные и сохраните запись{% else %}Выберите врача, услугу и удобное время{% endif %}</p>
 
 <div class="grid-2">
-  <section class="card">
+  <section class="card" aria-label="Данные записи">
     {% if appointment and is_paid %}
       <div class="alert alert--info small">Запись оплачена: перенести время или сменить услугу может только администратор. Комментарий можно изменить.</div>
     {% endif %}
@@ -29,50 +29,58 @@
       </div>
     {% endif %}
 
-    <form method="post" id="booking-form" novalidate
+    <form method="post" id="booking-form" class="booking-form" novalidate
           data-booking data-options-url="{{ options_url }}"
           {% if appointment %}data-current-doctor="{{ appointment.slot.doctor_id }}" data-current-slot="{{ appointment.slot_id }}" data-current-date="{{ appointment.slot.start_at|date:'Y-m-d' }}" data-current-time="{{ appointment.slot.start_at|time:'H:i' }}"{% endif %}>
       {% csrf_token %}
+      {# 1. Врач, 2. Услуга #}
       {% include "includes/field.html" with field=form.doctor %}
       {% include "includes/field.html" with field=form.service %}
-      {% include "includes/field.html" with field=form.date %}
-      <div class="dates-hint small muted" id="dates-hint" hidden></div>
-      {% include "includes/field.html" with field=form.slot %}
-      {# Без JavaScript списки «Услуга» и «Время» обновляются этой кнопкой #}
-      <button class="btn btn--outline btn--small refresh-btn" type="submit" name="refresh" value="1" formnovalidate data-no-guard>Показать услуги и свободное время</button>
-
-      <div class="field">
-        <span class="field__label">Телефон для связи</span>
-        <div>{{ user.phone_display|default:"не указан" }}</div>
-        <div class="field__help">Формат +7 (XXX) XXX-XX-XX; указан при регистрации.</div>
+      {# 3. Дата и 4. Время — в одну строку #}
+      <div class="field-row">
+        {% include "includes/field.html" with field=form.date %}
+        {% include "includes/field.html" with field=form.slot %}
       </div>
+      <div class="dates-hint small muted" id="dates-hint" hidden></div>
+      {# Без JavaScript списки «Услуга» и «Время» обновляются этой кнопкой #}
+      <button class="btn btn--text btn--small refresh-btn" type="submit" name="refresh" value="1" formnovalidate data-no-guard>Показать услуги и свободное время</button>
+
+      {# Телефон для связи берётся из профиля (в записи отдельного телефона нет) #}
+      <div class="field">
+        <label class="field__label" for="id_phone">Телефон <span class="req" aria-hidden="true">*</span></label>
+        <input type="tel" id="id_phone" value="{{ user.phone_display }}" placeholder="не указан" readonly aria-describedby="id_phone_help">
+        <div class="field__help" id="id_phone_help">Указан при регистрации</div>
+      </div>
+      {# 5. Комментарий со счётчиком «0 / 500» #}
       {% include "includes/field.html" with field=form.comment %}
 
-      <div class="row form-actions">
+      {# 6. «Сохранить запись», «Отмена»; 7. «Удалить запись» — только при редактировании #}
+      <div class="form-actions">
         <button class="btn btn--accent" type="submit" name="save" value="1">Сохранить запись</button>
-        <a class="btn btn--text" href="{% url 'appointments:my' %}">Отмена</a>
+        <a class="btn btn--outline" href="{% url 'appointments:my' %}">Отмена</a>
+        {% if appointment %}
+          <button class="btn btn--danger" type="submit" form="delete-form" {% if is_paid %}disabled title="Оплаченную запись может отменить только администратор"{% endif %}>Удалить запись</button>
+        {% endif %}
       </div>
     </form>
-
-    {# 7. «Удалить запись» — только при редактировании #}
     {% if appointment %}
-      <form method="post" action="{% url 'appointments:delete' appointment.pk %}" class="delete-form">
-        {% csrf_token %}
-        <button class="btn btn--danger" type="submit" {% if is_paid %}disabled title="Оплаченную запись может отменить только администратор"{% endif %}>Удалить запись</button>
-      </form>
+      <form method="post" action="{% url 'appointments:delete' appointment.pk %}" id="delete-form">{% csrf_token %}</form>
     {% endif %}
   </section>
 
-  <aside class="card">
-    <h2 class="card__title">Как записаться</h2>
-    <ol class="muted small steps">
-      <li>Выберите врача и услугу — показаны только услуги этого врача.</li>
-      <li>Укажите дату: от сегодняшнего дня до {{ horizon|date:"d.m.Y" }}.</li>
-      <li>В списке «Время» — только свободное время выбранного дня, приём длится 30 минут.</li>
-      <li>Если время успели занять, выберите другое из предложенного и сохраните снова.</li>
-    </ol>
+  <aside class="card" aria-labelledby="summary-title">
+    <h2 class="card__title" id="summary-title">Сводка записи</h2>
+    <dl class="summary" data-summary aria-live="polite">
+      <dt>Врач</dt><dd data-summary-doctor>{{ summary.doctor|default:"—" }}</dd>
+      <dt>Услуга</dt><dd data-summary-service>{{ summary.service|default:"—" }}</dd>
+      <dt>Дата и время</dt><dd data-summary-when>{{ summary.when|default:"—" }}</dd>
+      <dt>Стоимость</dt><dd data-summary-price>{% if summary.price is not None %}{{ summary.price|rub }}{% else %}—{% endif %}</dd>
+    </dl>
     {% if appointment %}
-      <p class="small">Текущая запись: <strong>{{ appointment.slot.start_at|date:"d.m.Y" }} {{ appointment.slot.start_at|time:"H:i" }}</strong>, {{ appointment.service.name }} · {{ appointment.status|badge }}</p>
+      <dl class="summary summary--plain summary--status">
+        <dt>Статус записи</dt><dd>{{ appointment.status|badge }}</dd>
+        <dt>Оплата</dt><dd>{% if is_paid %}{{ "paid"|badge }}{% else %}{{ "unpaid"|badge }}{% endif %}</dd>
+      </dl>
     {% endif %}
   </aside>
 </div>

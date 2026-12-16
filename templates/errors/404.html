@@ -1,9 +1,11 @@
 {% extends "base.html" %}
 {% block title %}Страница не найдена{% endblock %}
 {% block content %}
-<div class="card empty">
-  <h1 class="page-title">Страница не найдена</h1>
-  <p>Возможно, ссылка устарела или у вас нет доступа к этим данным.</p>
-  <a class="btn" href="{% url 'catalog:doctors' %}">К списку врачей</a>
-</div>
+{# Макета нет — по правилам шаблона сайта s3: узкая карточка по центру, одна основная (бирюзовая) кнопка #}
+<section class="card card--narrow" aria-labelledby="error-title">
+  <p class="badge badge--grey">Ошибка 404</p>
+  <h1 class="page-title" id="error-title">Страница не найдена</h1>
+  <p class="muted">Возможно, ссылка устарела или у вас нет доступа к этим данным.</p>
+  <a class="btn btn--block" href="{% url 'catalog:doctors' %}">К списку врачей</a>
+</section>
 {% endblock %}

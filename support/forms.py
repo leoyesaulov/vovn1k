@@ -28,7 +28,7 @@ class TicketForm(forms.ModelForm):
         label="Сообщение",
         widget=forms.Textarea(
             attrs={
-                "rows": 5,
+                "rows": 7,
                 "minlength": MESSAGE_MIN,
                 "maxlength": MESSAGE_MAX,
                 "data-counter": "1",
@@ -53,7 +53,7 @@ class AnswerForm(forms.Form):
         label="Ответ клиенту",
         widget=forms.Textarea(
             attrs={
-                "rows": 6,
+                "rows": 4,
                 "minlength": MESSAGE_MIN,
                 "maxlength": MESSAGE_MAX,
                 "data-counter": "1",

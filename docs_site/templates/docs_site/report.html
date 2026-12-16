@@ -9,16 +9,17 @@
 {% endblock %}
 
 {% block content %}
+{# Макета нет — по правилам шаблона сайта s3: заголовок над карточками, оглавление и текст в белых карточках #}
 <nav class="doc-breadcrumbs small" aria-label="Навигационная цепочка">
   <a href="{% url 'docs_site:index' %}">Документация</a> <span aria-hidden="true">›</span> <span>{{ report.label }}</span>
 </nav>
 
-<div class="row row--between doc-header">
+<div class="page-head doc-header">
   <div>
     <span class="badge {% if report.is_coursework %}badge--orange{% else %}badge--blue{% endif %}">{{ report.label }}</span>
     <h1 class="page-title doc-title">{{ report.title }}</h1>
   </div>
-  <a class="btn btn--outline btn--small" href="{% url 'docs_site:download' report.slug %}" download>Скачать .docx</a>
+  <a class="btn btn--outline" href="{% url 'docs_site:download' report.slug %}" download>Скачать .docx</a>
 </div>
 
 {% if body is None %}

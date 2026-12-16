@@ -1,37 +1,48 @@
 {% extends "base.html" %}
+{% load static %}
 {% block title %}Авторизация{% endblock %}
+{% block head %}<link rel="stylesheet" href="{% static 'accounts/auth.css' %}">{% endblock %}
 {% block content %}
-<div class="grid-2">
-  <div class="card">
-    <h1 class="page-title">Вход в систему</h1>
-    <p class="page-subtitle">Войдите по e-mail или телефону.</p>
-    {% if form.non_field_errors %}
-      {# Баннер ошибки (ЛР №3, табл. 1.2, п. 1) #}
-      <div class="alert alert--error" role="alert" id="login-error">{{ form.error_text }}</div>
-    {% endif %}
-    <form method="post" novalidate>
-      {% csrf_token %}
-      <input type="hidden" name="next" value="{{ next }}">
-      {% include "includes/field.html" with field=form.login %}
-      {% include "includes/field.html" with field=form.password %}
-      <button class="btn btn--accent btn--block" type="submit">Войти</button>
-    </form>
-    <p class="muted">Нет учётной записи? <a href="{% url 'accounts:register' %}">Зарегистрироваться</a></p>
-  </div>
-  <aside class="card">
-    <h2 class="card__title">После входа</h2>
-    <ul class="muted">
-      <li>Клиент — раздел «Мои записи»;</li>
-      <li>врач — «Расписание»;</li>
-      <li>администратор — «Записи и оплаты».</li>
-    </ul>
-  </aside>
+<div class="card card--narrow auth-card">
+  <h1 class="page-title">Вход в личный кабинет</h1>
+  {% if form.non_field_errors %}
+    {# Баннер ошибки (ЛР №3, табл. 1.2, п. 1; макет p03): оба поля отмечаются красной рамкой #}
+    <div class="alert alert--error auth-alert" role="alert" id="login-error">
+      <svg width="16" height="16" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 4 L14 14 M14 4 L4 14"/></svg>
+      <span>{{ form.error_text }}</span>
+    </div>
+  {% endif %}
+  <form method="post" novalidate>
+    {% csrf_token %}
+    <input type="hidden" name="next" value="{{ next }}">
+    {# Поля без звёздочки, как в макете p03; разметка та же, что у includes/field.html #}
+    {% for field in form %}{% if field.name != "remember" %}
+    <div class="field field--outlined{% if field.errors or form.non_field_errors %} field--invalid{% endif %}">
+      <label class="field__label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+      {{ field }}
+      {% for error in field.errors %}<div class="field__error" id="{{ field.id_for_label }}_error">{{ error }}</div>{% endfor %}
+    </div>
+    {% endif %}{% endfor %}
+    <div class="row auth-options">
+      {% include "includes/field.html" with field=form.remember %}
+      <a class="auth-link" href="{% url 'accounts:password_reset' %}">Забыли пароль?</a>
+    </div>
+    <button class="btn btn--accent btn--block" type="submit">Войти</button>
+  </form>
+  <p class="auth-switch">Нет аккаунта? <a href="{% url 'accounts:register' %}">Зарегистрироваться</a></p>
 </div>
 <script>
-  // Баннер ошибки исчезает при вводе
+  // Баннер ошибки и красные рамки исчезают при вводе
   document.addEventListener("input", function () {
-    var e = document.getElementById("login-error");
-    if (e) e.remove();
+    var banner = document.getElementById("login-error");
+    if (!banner) return;
+    banner.remove();
+    document.querySelectorAll('[aria-describedby="login-error"]').forEach(function (input) {
+      input.removeAttribute("aria-invalid");
+      input.removeAttribute("aria-describedby");
+      var field = input.closest(".field");
+      if (field) field.classList.remove("field--invalid");
+    });
   }, { once: true });
 </script>
 {% endblock %}

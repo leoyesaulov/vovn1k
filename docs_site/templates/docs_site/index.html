@@ -8,19 +8,24 @@
 {% endblock %}
 
 {% block content %}
-<h1 class="page-title">Документация</h1>
-<p class="page-subtitle">
-  Отчёты по лабораторным работам и расчётно-пояснительная записка курсовой работы,
-  по которым спроектирована и реализована система «МедЛайн». Каждый отчёт можно
-  прочитать на сайте или скачать в исходном формате Word.
-</p>
+{# Макета нет — страница собрана по правилам шаблона сайта s3: заголовок над карточками, белые карточки #}
+<div class="page-head">
+  <div>
+    <h1 class="page-title">Документация</h1>
+    <p class="page-subtitle">
+      Отчёты по лабораторным работам и расчётно-пояснительная записка курсовой работы,
+      по которым спроектирована и реализована система «МедЛайн». Каждый отчёт можно
+      прочитать на сайте или скачать в исходном формате Word.
+    </p>
+  </div>
+</div>
 
 {% if coursework %}
 <article class="card doc-card doc-card--featured" aria-labelledby="report-{{ coursework.slug }}">
   <span class="badge badge--orange">{{ coursework.label }} · РПЗ</span>
   <h2 class="card__title doc-card__title" id="report-{{ coursework.slug }}">{{ coursework.title }}</h2>
   <p class="doc-card__text">{{ coursework.description }}</p>
-  <div class="row">
+  <div class="row doc-card__actions">
     <a class="btn btn--accent" href="{% url 'docs_site:report' coursework.slug %}">Читать</a>
     <a class="btn btn--outline" href="{% url 'docs_site:download' coursework.slug %}" download>Скачать .docx</a>
     {% if not coursework.is_built %}<span class="muted small">HTML-версия ещё не собрана</span>{% endif %}

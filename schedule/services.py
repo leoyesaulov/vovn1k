@@ -12,6 +12,7 @@ from datetime import date, datetime, time, timedelta
 
 from django.conf import settings
 from django.db import transaction
+from django.db.models import Min
 from django.utils import timezone
 
 from audit import services as audit
@@ -26,6 +27,11 @@ WEEKDAYS_FULL = ["понедельник", "вторник", "среда", "че
 MONTHS_GEN = [
     "января", "февраля", "марта", "апреля", "мая", "июня",
     "июля", "августа", "сентября", "октября", "ноября", "декабря",
+]
+# Сокращённые названия месяцев для карточек врачей: «22 окт., 09:00»
+MONTHS_SHORT = [
+    "янв.", "февр.", "марта", "апр.", "мая", "июня",
+    "июля", "авг.", "сент.", "окт.", "нояб.", "дек.",
 ]
 
 
@@ -91,10 +97,10 @@ def clamp_week(monday):
 
 
 def week_label(monday):
-    """Подпись недели: «14–20 декабря 2026» или «28 декабря – 3 января 2027»."""
+    """Подпись недели, как на макетах p06 и p11: «19 – 25 октября 2026» или «28 декабря 2026 – 3 января 2027»."""
     sunday = monday + timedelta(days=6)
     if monday.month == sunday.month:
-        return f"{monday.day}–{sunday.day} {MONTHS_GEN[sunday.month - 1]} {sunday.year}"
+        return f"{monday.day} – {sunday.day} {MONTHS_GEN[sunday.month - 1]} {sunday.year}"
     left = f"{monday.day} {MONTHS_GEN[monday.month - 1]}"
     if monday.year != sunday.year:
         left += f" {monday.year}"
@@ -104,6 +110,26 @@ def week_label(monday):
 def day_label(day):
     """«вторник, 15 декабря»."""
     return f"{WEEKDAYS_FULL[day.weekday()]}, {day.day} {MONTHS_GEN[day.month - 1]}"
+
+
+def summary_day_label(day):
+    """Дата в блоке «Ваша запись» (макет p06): «21 октября, среда»."""
+    return f"{day.day} {MONTHS_GEN[day.month - 1]}, {WEEKDAYS_FULL[day.weekday()]}"
+
+
+def nearest_label(moment):
+    """Ближайшее время в карточке врача (макет p04): «сегодня, 16:00», «завтра, 10:30», «22 окт., 09:00»."""
+    local = timezone.localtime(moment)
+    day = local.date()
+    if day == today():
+        prefix = "сегодня"
+    elif day == today() + timedelta(days=1):
+        prefix = "завтра"
+    else:
+        prefix = f"{day.day} {MONTHS_SHORT[day.month - 1]}"
+        if day.year != today().year:
+            prefix += f" {day.year}"
+    return f"{prefix}, {local:%H:%M}"
 
 
 def aware(day, at):
@@ -168,6 +194,27 @@ def free_slots(doctor, day=None):
 def nearest_free_slot(doctor):
     """Ближайшее свободное время врача (для карточки врача) или None."""
     return free_slots(doctor).first()
+
+
+def nearest_free_times(doctor_ids):
+    """
+    Ближайшее свободное время сразу для нескольких врачей (страница «Врачи»):
+    {id врача: начало слота}. Один запрос с группировкой вместо запроса на каждого врача.
+    Условия те же, что в free_slots(): слот открыт, не начался, в пределах горизонта записи, без активной записи.
+    """
+    qs = (
+        Slot.objects.filter(
+            doctor_id__in=list(doctor_ids),
+            is_open=True,
+            start_at__gte=timezone.now(),
+            start_at__lt=aware(horizon_date() + timedelta(days=1), time(0, 0)),
+        )
+        .exclude(appointments__status__in=ACTIVE_STATUSES)
+        .order_by()
+        .values("doctor_id")
+        .annotate(first=Min("start_at"))
+    )
+    return {row["doctor_id"]: row["first"] for row in qs}
 
 
 def client_week(doctor, monday):

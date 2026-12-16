@@ -1,44 +1,50 @@
-/* Страницы «Поддержка» и «Администратор: поддержка» (ЛР №3, табл. 1.8 и 1.12). */
+/* Страницы «Поддержка» (макет p10) и «Обращения клиентов» (макет p14), ЛР №3, табл. 1.8 и 1.12. */
 
-.mt-16 { margin-top: 16px; }
-.toolbar--narrow .field { flex: 0 1 320px; }
+/* --- Клиент: форма нового обращения ---------------------------------------- */
+.support-form { padding-top: 16px; }
+.support-form .field:last-of-type { margin-bottom: 32px; }
+.support-submit { min-width: 168px; min-height: var(--btn-height-lg); font-size: 16px; }
 
-/* Шаги на странице клиента */
-.support-steps { padding-left: 20px; margin: 0 0 16px; }
-.support-steps li + li { margin-top: 8px; }
+/* --- Клиент: «Мои обращения» — серые карточки ------------------------------- */
+.my-tickets { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.my-ticket { background: var(--bg); border-radius: var(--radius-slot); padding: 12px 16px; overflow-wrap: anywhere; }
+.my-ticket__head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+.my-ticket__topic { font-weight: 500; }
+.my-ticket__answer { border-top: 1px solid var(--border); margin-top: 12px; padding-top: 12px; }
+.my-ticket__answer-label { font-weight: 500; }
+.my-ticket__answer p { margin: 4px 0 0; }
+.my-ticket__close { margin: 8px 0 0; }
+.my-ticket__close .btn--text { padding: 0 8px; margin-left: -8px; }
 
-/* Список «Мои обращения» */
-.ticket-list { list-style: none; margin: 0; padding: 0; }
-.ticket-list .ticket + .ticket { margin-top: 16px; }
-.ticket__message { margin: 8px 0; overflow-wrap: anywhere; }
-.ticket__message--readonly {
-  background: var(--bg); border-radius: var(--radius-btn); padding: 12px 16px; margin-bottom: 16px;
+/* --- Администратор: список обращений ------------------------------------------ */
+.ticket-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.ticket-item { align-items: center; border-radius: var(--radius-slot); }
+.ticket-item__body { display: flex; flex-direction: column; min-width: 0; flex: 1; line-height: 1.4; }
+.ticket-item__name { font-size: 15px; font-weight: 500; }
+.ticket-item__topic { font-size: 13px; font-weight: 500; color: var(--primary-dark); }
+.ticket-item__preview {
+  font-size: 13px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-.ticket__answer {
-  border-left: 4px solid var(--primary); background: var(--primary-light);
-  border-radius: var(--radius-btn); padding: 8px 16px; margin: 8px 0; overflow-wrap: anywhere;
+.ticket-item__aside {
+  display: flex; flex-direction: column; align-items: flex-end; gap: 12px; align-self: flex-start; flex: none;
 }
+.ticket-item__time { font-size: var(--font-size-caption); color: var(--text-muted); }
+.ticket-item .unread-dot { margin-right: 4px; }
 
-/* Администратор: список слева (345), карточка обращения справа (555) — золотое сечение */
-.support-layout { display: grid; grid-template-columns: 345fr 555fr; gap: 24px; align-items: start; }
-.ticket-nav { padding: 8px; max-height: calc(100vh - 220px); overflow-y: auto; }
-.ticket-nav ul { list-style: none; margin: 0; padding: 0; }
-.ticket-nav__item {
-  display: flex; flex-direction: column; gap: 2px; padding: 8px 12px; border-radius: var(--radius-btn);
-  color: var(--text); text-decoration: none; border-left: 3px solid transparent;
+/* --- Администратор: карточка обращения --------------------------------------- */
+.ticket-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.ticket-head .card__title { margin: 0; }
+.ticket-meta { font-size: 13px; color: var(--text-muted); margin: 4px 0 0; }
+.ticket-contacts { margin: 4px 0 0; overflow-wrap: anywhere; }
+.ticket-message {
+  background: var(--bg); border-radius: var(--radius-card); padding: 12px 16px; margin: 12px 0 28px;
+  font-size: 13px; line-height: 1.55; overflow-wrap: anywhere;
 }
-.ticket-nav__item:hover { background: var(--primary-light); color: var(--text); }
-.ticket-nav__item.is-active { background: var(--primary-light); border-left-color: var(--primary); }
-.ticket-nav li + li { border-top: 1px solid var(--grey-bg); }
-.ticket-nav__name { font-weight: 500; display: inline-flex; align-items: center; gap: 6px; }
-.ticket-nav__preview { overflow-wrap: anywhere; }
-.unread-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--red); flex: none; }
-
-.ticket-meta { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 8px 0 0; }
-.ticket-meta dt { color: var(--text-muted); }
-.ticket-meta dd { margin: 0; overflow-wrap: anywhere; }
+.ticket-answer { margin: 0 0 16px; overflow-wrap: anywhere; }
+.ticket-answer p { margin: 4px 0 0; }
+.ticket-close { margin: 12px 0 0; }
+.status-save { margin-top: 8px; }
 
 @media (max-width: 900px) {
-  .support-layout { grid-template-columns: 1fr; }
-  .ticket-nav { max-height: 320px; }
+  .support-submit { width: 100%; }
 }

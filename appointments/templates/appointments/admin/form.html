@@ -1,10 +1,14 @@
 {% extends "base.html" %}
 {% load static ui %}
 {% block title %}{{ title }}{% endblock %}
-{% block head %}<link rel="stylesheet" href="{% static 'payments/payments.css' %}">{% endblock %}
+{% block head %}<link rel="stylesheet" href="{% static 'appointments/admin.css' %}">{% endblock %}
 {% block content %}
-<div class="grid-2">
-  <div class="card">
+<a class="back-link" href="{{ next }}">
+  <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 3 L5 9 L11 15"/></svg>
+  Записи и оплаты
+</a>
+<div class="page-head">
+  <div>
     {% if appointment %}
       <h1 class="page-title">Изменение записи №{{ appointment.pk }}</h1>
       <p class="page-subtitle">Пациент: {{ appointment.client.full_name }}{% if appointment.client.phone %} · {{ appointment.client.phone_display }}{% endif %}</p>
@@ -12,38 +16,54 @@
       <h1 class="page-title">Добавить запись</h1>
       <p class="page-subtitle">Запись пациента по телефону: выберите пациента, врача, время и услугу.</p>
     {% endif %}
+  </div>
+</div>
 
+<div class="grid-2">
+  <div class="card admin-form">
+    <h2 class="card__title">Данные записи</h2>
     <form method="post" novalidate id="admin-appointment-form">
       {% csrf_token %}
       <input type="hidden" name="next" value="{{ next }}">
       {% include "includes/form_errors.html" %}
       {% if not appointment %}{% include "includes/field.html" with field=form.client %}{% endif %}
       {% include "includes/field.html" with field=form.doctor %}
-      <div class="field">
-        <button class="btn btn--outline btn--small" type="submit" name="reload" value="1" formnovalidate data-reload>Показать свободное время врача</button>
+      {# Без JavaScript врач выбирается этой кнопкой; со скриптом форма перезагружается сама #}
+      <div class="admin-form__reload">
+        <button class="btn btn--text btn--small" type="submit" name="reload" value="1" formnovalidate data-reload>Показать свободное время врача</button>
       </div>
-      {% include "includes/field.html" with field=form.slot help="Свободные слоты врача на ближайшие 60 дней" %}
-      {% include "includes/field.html" with field=form.service %}
+      <div class="field-row">
+        {% include "includes/field.html" with field=form.slot help="Свободные слоты врача на ближайшие 60 дней" %}
+        {% include "includes/field.html" with field=form.service %}
+      </div>
       {% include "includes/field.html" with field=form.comment %}
-      <div class="row">
+      <div class="form-actions">
         <button class="btn btn--accent" type="submit">Сохранить запись</button>
-        <a class="btn btn--text" href="{{ next }}">Отмена</a>
+        <a class="btn btn--outline" href="{{ next }}">Отмена</a>
       </div>
     </form>
   </div>
-  <aside class="card">
-    <h2 class="card__title">Подсказка</h2>
-    <ul class="muted">
+  <aside class="card admin-summary" aria-labelledby="admin-summary-title">
+    {% if appointment %}
+      <h2 class="card__title" id="admin-summary-title">Текущая запись</h2>
+      <dl class="summary">
+        <dt>Пациент</dt><dd>{{ appointment.client.short_name }}</dd>
+        <dt>Врач</dt><dd>{{ appointment.slot.doctor.user.short_name }}</dd>
+        <dt>Дата и время</dt><dd>{{ appointment.slot.start_at|date:"d.m.Y H:i" }}</dd>
+        <dt>Услуга</dt><dd>{{ appointment.service.name }}</dd>
+        <dt>Сумма</dt><dd>{{ appointment.price|rub }}</dd>
+        <dt>Статус</dt><dd>{{ appointment.status|badge }}</dd>
+      </dl>
+      <h3 class="card__title">Подсказка</h3>
+    {% else %}
+      <h2 class="card__title" id="admin-summary-title">Подсказка</h2>
+    {% endif %}
+    <ul class="check-list muted">
       <li>Сначала выберите врача — список времени и услуг обновится.</li>
       <li>Показано только свободное открытое время в пределах 60 дней.</li>
       <li>Если время успели занять, выберите другое свободное время.</li>
       {% if appointment %}<li>Администратор может перенести и оплаченную запись.</li>{% endif %}
     </ul>
-    {% if appointment %}
-      <h3>Текущая запись</h3>
-      <p>{{ appointment.slot.doctor.user.short_name }}, {{ appointment.slot.start_at|date:"d.m.Y H:i" }}<br>
-        {{ appointment.service.name }} · {{ appointment.price|rub }}<br>{{ appointment.status|badge }}</p>
-    {% endif %}
   </aside>
 </div>
 {% endblock %}

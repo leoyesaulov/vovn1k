@@ -87,6 +87,7 @@ class JournalContentTests(TestCase):
         self.assertEqual(action_label("something.new"), "something.new")
         self.assertEqual(object_label("Appointment#12"), "Запись №12")
         self.assertEqual(object_label("Widget#3"), "Widget №3")
+        self.assertEqual(object_label("Payment#5 service sbp"), "Платёж №5 (услуга, через СБП)")
         self.assertEqual(object_label("ivanov@mail.test"), "ivanov@mail.test")
 
     def test_unknown_action_shown_as_code_and_filterable(self):
@@ -154,3 +155,39 @@ class JournalContentTests(TestCase):
         second = audit.log(self.alice, "auth.logout", self.alice)
         response = self.client.get(URL)
         self.assertEqual([e.pk for e in response.context["page"]][:2], [second.pk, first.pk])
+
+
+class JournalDesignTests(TestCase):
+    """Оформление по правилам шаблона сайта s3: заголовок, фильтры в карточке, таблица, метки, страницы."""
+
+    def setUp(self):
+        self.admin = make_user("admin@clinic.test", User.Role.ADMIN, "Админова")
+        self.client.force_login(self.admin)
+
+    def test_layout(self):
+        from core.tests.design_support import parse_html
+
+        AuditEvent.objects.bulk_create([AuditEvent(user=self.admin, action="auth.login") for _ in range(60)])
+        audit.log(None, "auth.login_failed", "x@clinic.test")
+        doc = parse_html(self.client.get(URL).content)
+        self.assertEqual([h.text() for h in doc.find_all("h1")], ["Журнал событий"])
+        self.assertLessEqual(len(doc.find_all(cls="btn--accent")), 1)
+        form = doc.find("form", cls="filter-card")
+        self.assertTrue(form is not None and form.has_class("card"))
+        self.assertIsNotNone(form.find(cls="field--search"))
+        self.assertIsNotNone(doc.find("table", cls="table"))
+        self.assertIsNotNone(doc.find("span", cls="badge badge--red"))  # неудачный вход — красная метка
+        self.assertIsNotNone(doc.find("span", cls="badge badge--blue"))
+        nav = doc.find("nav", cls="pagination")
+        self.assertIsNotNone(nav.find("span", aria_current="page"))
+        self.assertIsNotNone(nav.find("a", rel="next"))
+
+    def test_action_colors(self):
+        from audit.labels import action_color
+
+        self.assertEqual(action_color("auth.login_failed"), "red")
+        self.assertEqual(action_color("payment.unknown"), "red")
+        self.assertEqual(action_color("appointment.cancel"), "orange")
+        self.assertEqual(action_color("payment.mark_paid"), "green")
+        self.assertEqual(action_color("auth.login"), "blue")
+        self.assertEqual(action_color("custom.event"), "blue")

@@ -128,8 +128,9 @@
   document.querySelectorAll("textarea[maxlength][data-counter]").forEach(function (area) {
     var counter = document.createElement("span");
     counter.className = "char-counter";
-    var label = area.closest(".field") && area.closest(".field").querySelector(".field__label");
-    (label || area.parentNode).appendChild(counter);
+    // Счётчик «54 / 500» — под полем справа (макеты p07, p10, p14)
+    counter.setAttribute("aria-live", "polite");
+    area.insertAdjacentElement("afterend", counter);
     function update() { counter.textContent = area.value.length + " / " + area.getAttribute("maxlength"); }
     area.addEventListener("input", update);
     update();

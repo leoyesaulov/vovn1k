@@ -6,6 +6,7 @@
 from datetime import timedelta
 from urllib.parse import urlencode
 
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.views import redirect_to_login
 from django.http import Http404
@@ -80,11 +81,11 @@ def doctor_schedule(request, doctor_id):
         "days": days,
         "current_day": current_day,
         "selected_day_label": services.day_label(selected),
+        "summary_date": services.summary_day_label(selected),
         "doctor_services": doctor_services,
         "selected_service": selected_service,
         "can_book": can_book,
         "comment_max": COMMENT_MAX,
-        "nearest": services.nearest_free_slot(doctor),
     }
     return render(request, "schedule/doctor_schedule.html", context)
 
@@ -179,7 +180,7 @@ def my_schedule(request):
     first_week = services.week_start(services.today())
     last_week = services.week_start(services.horizon_date())
     context = {
-        "title": "Врач: расписание",
+        "title": "Моё расписание",
         "doctor": doctor,
         "week": week,
         "week_label": services.week_label(week),
@@ -195,6 +196,8 @@ def my_schedule(request):
         "end_choices": services.end_choices(),
         "tpl_start": start,
         "tpl_end": end,
+        # Длительность приёма задана настройкой SLOT_MINUTES и на странице не меняется
+        "slot_minutes": settings.SLOT_MINUTES,
         "today": services.today(),
     }
     return render(request, "schedule/my_schedule.html", context)

@@ -1,0 +1,38 @@
+{% comment %}
+Нумерация страниц ‹ 1 2 3 › (макеты p04, p12, p13). Общий фрагмент для всех списков. Ожидает в контексте page (страница Paginator)
+и page_range (paginator.get_elided_page_range). Параметры фильтра в ссылках сохраняются.
+Необязательно: label="Страницы журнала" — подпись для экранного диктора.
+{% endcomment %}
+{% if page.has_other_pages %}
+<nav class="pagination" aria-label="{{ label|default:'Страницы' }}">
+  {% if page.has_previous %}
+    <a class="pagination__arrow" href="{% querystring page=page.previous_page_number %}" rel="prev" aria-label="Предыдущая страница">
+      <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 3 L5 9 L11 15"/></svg>
+    </a>
+  {% else %}
+    <span class="pagination__arrow" aria-disabled="true">
+      <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 3 L5 9 L11 15"/></svg>
+      <span class="sr-only">Предыдущей страницы нет</span>
+    </span>
+  {% endif %}
+  {% for number in page_range %}
+    {% if number == page.paginator.ELLIPSIS %}
+      <span class="pagination__gap" aria-hidden="true">…</span>
+    {% elif number == page.number %}
+      <span aria-current="page"><span class="sr-only">Страница </span>{{ number }}<span class="sr-only"> из {{ page.paginator.num_pages }}</span></span>
+    {% else %}
+      <a href="{% querystring page=number %}" aria-label="Страница {{ number }}">{{ number }}</a>
+    {% endif %}
+  {% endfor %}
+  {% if page.has_next %}
+    <a class="pagination__arrow" href="{% querystring page=page.next_page_number %}" rel="next" aria-label="Следующая страница">
+      <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3 L13 9 L7 15"/></svg>
+    </a>
+  {% else %}
+    <span class="pagination__arrow" aria-disabled="true">
+      <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3 L13 9 L7 15"/></svg>
+      <span class="sr-only">Следующей страницы нет</span>
+    </span>
+  {% endif %}
+</nav>
+{% endif %}

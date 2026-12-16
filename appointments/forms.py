@@ -4,7 +4,8 @@
 Списки «Услуга» и «Время» зависят от выбранного врача и даты: на сервере
 они строятся заново при каждом показе формы, а в браузере обновляются
 сценарием через JSON (appointments:options). Проверка на сервере выполняется
-всегда, независимо от браузера.
+всегда, независимо от браузера. Подсказок под полями нет (макет p07): диапазон
+дат задают атрибуты min/max, длину комментария показывает счётчик «0 / 500».
 """
 from django import forms
 from django.utils import timezone
@@ -110,13 +111,11 @@ class BookingForm(SlotPickMixin, forms.Form):
         label="Дата",
         input_formats=DATE_FORMATS,
         widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
-        help_text="ДД.ММ.ГГГГ, от сегодняшнего дня до +60 дней",
         error_messages={"required": "Укажите дату", "invalid": "Введите дату в формате ДД.ММ.ГГГГ"},
     )
     slot = forms.IntegerField(
         label="Время",
         widget=forms.Select(),
-        help_text="Только свободное время выбранного дня",
         error_messages={"required": "Выберите время", "invalid": "Выберите время из списка"},
     )
     comment = forms.CharField(
@@ -125,7 +124,6 @@ class BookingForm(SlotPickMixin, forms.Form):
         max_length=COMMENT_MAX,
         widget=forms.Textarea(attrs={"maxlength": COMMENT_MAX, "data-counter": "", "rows": 4,
                                      "placeholder": "Пожелания и жалобы (необязательно)"}),
-        help_text=f"Необязательно, до {COMMENT_MAX} символов",
         error_messages={"max_length": f"Комментарий не должен превышать {COMMENT_MAX} символов"},
     )
 
@@ -165,7 +163,6 @@ class RescheduleForm(SlotPickMixin, forms.Form):
     slot = forms.IntegerField(
         label="Время",
         widget=forms.Select(),
-        help_text="Только ваше свободное время выбранного дня",
         error_messages={"required": "Выберите время", "invalid": "Выберите время из списка"},
     )
 

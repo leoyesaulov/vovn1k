@@ -288,3 +288,28 @@ class RealReportsBuildTests(TempDirsMixin, SimpleTestCase):
         self.assertNotContains(response, "Лабораторная работа №3")
         self.assertContains(response, "<table>")
         self.assertGreaterEqual(len(response.context["toc"]), 5)
+
+
+class DesignTests(SimpleTestCase):
+    """Документация и страницы ошибок по правилам шаблона сайта s3 (макетов нет)."""
+
+    def test_index_cards_and_single_accent(self):
+        from core.tests.design_support import parse_html
+
+        doc = parse_html(self.client.get(reverse("docs_site:index")).content)
+        self.assertEqual(len(doc.find_all("h1")), 1)
+        self.assertEqual(len(doc.find_all(cls="btn--accent")), 1)
+        self.assertEqual(len(doc.find_all("article", cls="card doc-card")), 7)
+
+    def test_404_is_centred_card_with_teal_button(self):
+        from core.tests.design_support import parse_html
+
+        response = self.client.get("/docs/lab99/")
+        self.assertEqual(response.status_code, 404)
+        doc = parse_html(response.content)
+        self.assertEqual([h.text() for h in doc.find_all("h1")], ["Страница не найдена"])
+        card = doc.find(cls="card card--narrow")
+        self.assertIsNotNone(card)
+        button = card.find("a", cls="btn")
+        self.assertEqual(button.attrs["href"], reverse("catalog:doctors"))
+        self.assertFalse(doc.find_all(cls="btn--accent"))

@@ -67,7 +67,7 @@ class AdminSectionTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertTemplateUsed(response, "appointments/admin/list.html")
         html = response.content.decode().replace("\xa0", " ")
-        self.assertIn("Петров Пётр Иванович", html)
+        self.assertIn("Петров П. И.", html)  # в таблице — фамилия и инициалы, как на макете p13
         self.assertIn("+7 (900) 111-22-33", html)
         self.assertIn("2 500 ₽", html)
         self.assertIn("Создана", html)
@@ -97,9 +97,61 @@ class AdminSectionTests(TestCase):
             make_appointment(self.patient, self.doctor, self.service, slot=make_slot(self.doctor, days=10, hour=8 + i // 2, minute=30 * (i % 2)))
         response = self.client.get(self.list_url)
         self.assertEqual(len(response.context["rows"]), 20)
-        self.assertContains(response, "Страница 1 из 2")
+        # Нумерация ‹ 1 2 › (макет p13): текущая страница отмечена aria-current, ссылки сохраняют фильтр
+        self.assertContains(response, '<span aria-current="page"><span class="sr-only">Страница </span>1')
+        self.assertContains(response, 'href="?page=2"')
         response = self.client.get(self.list_url, {"page": 2, "q": "Петров"})
         self.assertEqual(len(response.context["rows"]), 6)
+
+    def test_list_matches_mockup_p13(self):
+        """Карточка фильтров, заголовки таблицы, нумерация страниц и одна акцентная кнопка (макет p13)."""
+        from core.tests.design_support import parse_html
+
+        for i in range(25):
+            make_appointment(self.patient, self.doctor, self.service, slot=make_slot(self.doctor, days=10, hour=8 + i // 2, minute=30 * (i % 2)))
+        response = self.client.get(self.list_url)
+        doc = parse_html(response.content)
+        h1 = doc.find_all("h1")
+        self.assertEqual([n.text() for n in h1], ["Записи и оплаты"])
+        accents = doc.find_all(cls="btn--accent")
+        self.assertEqual(len(accents), 1)
+        self.assertEqual(accents[0].text(), "+ Добавить запись")
+        # Фильтры в карточке: Пациент (поиск, «Фамилия»), Врач, Статус записи, Оплата, «Найти»
+        card = doc.find("form", cls="filter-card")
+        self.assertIsNotNone(card)
+        self.assertTrue(card.has_class("card"))
+        labels = [n.text().replace("*", "").strip() for n in card.find_all("label", cls="field__label")]
+        self.assertEqual(labels[:4], ["Пациент", "Врач", "Статус записи", "Оплата"])
+        self.assertIsNotNone(card.find(cls="field--search"))
+        self.assertEqual(card.find("input", name="q").attrs.get("placeholder"), "Фамилия")
+        options = {sel.attrs["name"]: sel.find("option").text() for sel in card.find_all("select")}
+        self.assertEqual(options, {"doctor": "Все врачи", "status": "Все", "payment": "Все"})
+        self.assertEqual(card.find("button", type="submit").text(), "Найти")
+        # Таблица: заголовки в порядке макета
+        heads = [th.text() for th in doc.find("table", cls="table").find("thead").find_all("th")]
+        self.assertEqual(heads[:8], ["№", "Пациент", "Врач", "Дата и время", "Услуга", "Статус", "Оплата", "Сумма"])
+        # Значки действий: изменить, оплата, удалить
+        row = doc.find("table", cls="table").find("tbody").find("tr")
+        for cls in ("btn--icon-edit", "btn--icon-pay", "btn--icon-delete"):
+            self.assertIsNotNone(row.find(cls=cls), cls)
+        # Нумерация ‹ 1 2 › под таблицей
+        nav = doc.find("nav", cls="pagination")
+        self.assertIsNotNone(nav)
+        self.assertEqual([n.text() for n in nav.find_all("a") if "pagination__arrow" not in n.classes], ["2"])
+        self.assertIsNotNone(nav.find("a", cls="pagination__arrow", rel="next"))
+
+    def test_admin_form_layout(self):
+        from core.tests.design_support import parse_html
+
+        response = self.client.get(reverse("payments:admin_appointment_new"))
+        html = response.content.decode()
+        self.assertEqual(html.count("btn--accent"), 1)
+        self.assertContains(response, ">Сохранить запись</button>")
+        doc = parse_html(response.content)
+        self.assertEqual(len(doc.find_all("h1")), 1)
+        cancel = [a for a in doc.find_all("a", cls="btn--outline") if a.text() == "Отмена"]
+        self.assertEqual(len(cancel), 1)  # «Отмена» — контурная кнопка
+        self.assertIsNotNone(doc.find(cls="grid-2"))
 
     # --- Добавление и изменение записи ---------------------------------------
     def test_admin_creates_appointment_for_client(self):

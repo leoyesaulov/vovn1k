@@ -11,6 +11,9 @@
        заголовок Idempotency-Key: refund-<id банка>
        → {"status": "succeeded" | ...}
 
+Оплата через СБП тестовым контуром банка не поддерживается: charge_sbp() сразу
+возвращает определённый отказ, запрос в банк не отправляется и деньги не списываются.
+
 Данные карты передаются банку напрямую и нигде не сохраняются и не журналируются.
 
 Результат запроса делится на три случая:
@@ -41,6 +44,7 @@ UNAVAILABLE_MESSAGE = "Платёжный сервис временно недо
 UNCERTAIN_MESSAGE = "Банк не подтвердил результат операции"
 DECLINED_MESSAGE = "Карта отклонена банком"
 REFUND_DECLINED_MESSAGE = "Банк отклонил возврат"
+SBP_UNSUPPORTED_MESSAGE = "СБП не поддерживается платёжным шлюзом банка"
 MESSAGE_MAX = 200
 BANK_ID_MAX = 64
 
@@ -88,6 +92,7 @@ def _message(data, default):
 
 class BankGateway(PaymentGateway):
     mode = "bank"
+    supports_sbp = False
 
     def __init__(self, base_url=None, token=None, timeout=TIMEOUT_SECONDS):
         self.base_url = (base_url if base_url is not None else settings.PAYMENT_BANK_URL).rstrip("/")
@@ -187,6 +192,10 @@ class BankGateway(PaymentGateway):
         # Деньги списаны, но идентификатор не пришёл: сохраняем ключ операции клиники
         logger.warning("Банк не вернул корректный идентификатор операции")
         return idempotency_key
+
+    def charge_sbp(self, amount, description, idempotency_key):
+        # Определённый отказ без обращения к банку: деньги не списаны, повтор не нужен
+        return GatewayResult(ok=False, error=SBP_UNSUPPORTED_MESSAGE)
 
     def refund(self, external_id, amount):
         reply = self._post(

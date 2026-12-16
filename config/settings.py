@@ -152,6 +152,9 @@ AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
 ]
 
+# Ссылка для смены пароля из письма действует 1 час и только один раз
+PASSWORD_RESET_TIMEOUT = 60 * 60
+
 SESSION_COOKIE_HTTPONLY = True
 SESSION_COOKIE_AGE = 60 * 60 * 8  # рабочая смена
 SESSION_EXPIRE_AT_BROWSER_CLOSE = False
@@ -197,6 +200,21 @@ SCHEDULE_DAY_END = "21:00"
 PAYMENT_MODE = os.environ.get("PAYMENT_MODE", "stub")
 PAYMENT_BANK_URL = os.environ.get("PAYMENT_BANK_URL", "")
 PAYMENT_BANK_TOKEN = os.environ.get("PAYMENT_BANK_TOKEN", "")
+
+# --- Электронная почта (письма для восстановления пароля) ------------------
+# В режиме отладки письма по умолчанию выводятся в консоль; на сервере — SMTP.
+# EMAIL_BACKEND из окружения задаёт способ отправки явно в любом режиме.
+EMAIL_BACKEND = os.environ.get("EMAIL_BACKEND") or (
+    "django.core.mail.backends.console.EmailBackend" if DEBUG else "django.core.mail.backends.smtp.EmailBackend"
+)
+EMAIL_HOST = os.environ.get("EMAIL_HOST") or "localhost"
+EMAIL_PORT = int(os.environ.get("EMAIL_PORT") or 25)
+EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "")
+EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "")
+EMAIL_USE_TLS = env_bool("EMAIL_USE_TLS")
+EMAIL_USE_SSL = env_bool("EMAIL_USE_SSL")
+EMAIL_TIMEOUT = int(os.environ.get("EMAIL_TIMEOUT") or 10)
+DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL") or "МедЛайн <noreply@medline.example>"
 
 # --- Журналирование -------------------------------------------------------
 LOGGING = {

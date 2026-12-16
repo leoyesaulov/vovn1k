@@ -2,11 +2,11 @@
 {% load static ui %}
 {% block head %}<link rel="stylesheet" href="{% static 'appointments/appointments.css' %}">{% endblock %}
 {% block content %}
-<h1 class="page-title">Перенос записи</h1>
-<p class="page-subtitle">Выберите другое своё свободное время. После сохранения статус записи станет «Изменена».</p>
+<h1 class="page-title">Изменение записи №{{ appointment.pk }}</h1>
+<p class="page-subtitle">Выберите другое свободное время и сохраните запись. Статус записи станет «Изменена».</p>
 
 <div class="grid-2">
-  <section class="card">
+  <section class="card" aria-label="Перенос записи">
     {% include "includes/form_errors.html" %}
     {% if alternatives is not None %}
       <div class="alternatives" role="region" aria-label="Другое свободное время">
@@ -22,31 +22,46 @@
         {% endif %}
       </div>
     {% endif %}
-    <form method="post" id="booking-form" novalidate data-booking data-options-url="{{ options_url }}"
+    <form method="post" id="booking-form" class="booking-form" novalidate data-booking data-options-url="{{ options_url }}"
           data-doctor="{{ doctor.pk }}" data-current-slot="{{ appointment.slot_id }}"
           data-current-date="{{ appointment.slot.start_at|date:'Y-m-d' }}" data-current-time="{{ appointment.slot.start_at|time:'H:i' }}">
       {% csrf_token %}
       <input type="hidden" name="back_date" value="{{ back_date }}">
-      {% include "includes/field.html" with field=form.date %}
+      <div class="field">
+        <label class="field__label" for="id_patient">Пациент</label>
+        <input type="text" id="id_patient" value="{{ appointment.client.full_name }}" readonly>
+      </div>
+      <div class="field">
+        <label class="field__label" for="id_service">Услуга</label>
+        <input type="text" id="id_service" value="{{ appointment.service.name }}" readonly>
+      </div>
+      <div class="field-row">
+        {% include "includes/field.html" with field=form.date %}
+        {% include "includes/field.html" with field=form.slot %}
+      </div>
       <div class="dates-hint small muted" id="dates-hint" hidden></div>
-      {% include "includes/field.html" with field=form.slot %}
-      <button class="btn btn--outline btn--small refresh-btn" type="submit" name="refresh" value="1" formnovalidate>Показать свободное время</button>
-      <div class="row form-actions">
-        <button class="btn btn--accent" type="submit" name="save" value="1">Сохранить</button>
-        <a class="btn btn--text" href="{{ back_url }}">Назад к записям</a>
+      {# Без JavaScript список «Время» обновляется этой кнопкой #}
+      <button class="btn btn--text btn--small refresh-btn" type="submit" name="refresh" value="1" formnovalidate>Показать свободное время</button>
+      <div class="form-actions">
+        <button class="btn btn--accent" type="submit" name="save" value="1">Сохранить запись</button>
+        <a class="btn btn--outline" href="{{ back_url }}">Отмена</a>
       </div>
     </form>
   </section>
-  <aside class="card">
-    <h2 class="card__title">Запись</h2>
-    <dl class="summary">
-      <dt>Пациент</dt><dd>{{ appointment.client.full_name }}</dd>
-      <dt>Телефон</dt><dd>{{ appointment.client.phone_display|default:"—" }}</dd>
-      <dt>Услуга</dt><dd>{{ appointment.service.name }}</dd>
-      <dt>Сейчас</dt><dd>{{ appointment.slot.start_at|date:"d.m.Y" }} {{ appointment.slot.start_at|time:"H:i" }}</dd>
-      <dt>Статус</dt><dd>{{ appointment.status|badge }}</dd>
+  <aside class="card" aria-labelledby="summary-title">
+    <h2 class="card__title" id="summary-title">Сводка записи</h2>
+    <dl class="summary" data-summary aria-live="polite">
+      <dt>Пациент</dt><dd>{{ appointment.client.short_name }}</dd>
+      <dt>Телефон</dt><dd>{% if appointment.client.phone %}<a href="tel:{{ appointment.client.phone }}">{{ appointment.client.phone_display }}</a>{% else %}—{% endif %}</dd>
+      <dt>Услуга</dt><dd>{{ summary.service|default:"—" }}</dd>
+      <dt>Дата и время</dt><dd data-summary-when>{{ summary.when|default:"—" }}</dd>
+      <dt>Стоимость</dt><dd>{% if summary.price is not None %}{{ summary.price|rub }}{% else %}—{% endif %}</dd>
     </dl>
-    {% if appointment.comment %}<p class="small"><span class="muted">Комментарий:</span> {{ appointment.comment }}</p>{% endif %}
+    <dl class="summary summary--plain summary--status">
+      <dt>Статус записи</dt><dd>{{ appointment.status|badge }}</dd>
+      <dt>Оплата</dt><dd>{% if appointment.is_paid %}{{ "paid"|badge }}{% else %}{{ "unpaid"|badge }}{% endif %}</dd>
+    </dl>
+    {% if appointment.comment %}<p class="small appt-comment"><span class="muted">Комментарий:</span> {{ appointment.comment }}</p>{% endif %}
   </aside>
 </div>
 {% endblock %}

@@ -167,6 +167,11 @@ class User(AbstractBaseUser, PermissionsMixin):
         return f"{self.last_name} {initials}".strip()
 
     @property
+    def initials(self):
+        """Две буквы для аватара в шапке: «ИП» (фамилия + имя)."""
+        return (self.last_name[:1] + self.first_name[:1]).upper() or self.email[:1].upper()
+
+    @property
     def phone_display(self):
         return format_phone(self.phone)
 

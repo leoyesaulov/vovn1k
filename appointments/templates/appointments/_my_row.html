@@ -1,32 +1,36 @@
 {% load ui %}
-<tr class="{% if archived %}is-cancelled{% endif %}">
-  <td><strong>{{ a.slot.start_at|date:"d.m.Y" }}</strong> {{ a.slot.start_at|time:"H:i" }}</td>
-  <td>{{ a.slot.doctor.user.short_name }}<div class="small muted">{{ a.slot.doctor.specialty.name }}</div></td>
-  <td>{{ a.service.name }}<div class="small muted">{{ a.price|rub }}</div></td>
+<tr class="{% if not a.is_active %}is-cancelled{% endif %}">
+  <td><span class="appt-strong">{{ a.slot.start_at|date:"d.m.Y" }}</span><span class="small">{{ a.slot.start_at|time:"H:i" }}</span></td>
+  <td><span class="appt-strong">{{ a.slot.doctor.user.short_name }}</span><span class="small">{{ a.slot.doctor.specialty.name }}</span></td>
+  <td>{{ a.service.name }}</td>
+  {# 3. Статус записи #}
   <td>{{ a.status|badge }}</td>
+  {# 4. Оплата #}
   <td>{% if a.is_paid %}{{ "paid"|badge }}{% else %}{{ "unpaid"|badge }}{% endif %}</td>
   <td class="actions">
-    {# 5. «Оплатить» — только у неоплаченных неотменённых записей #}
-    {% if a.can_pay %}<a class="btn btn--small" href="{% url 'payments:pay' a.pk %}">Оплатить</a>{% endif %}
-    {# 6. «Изменить» #}
-    {% if a.can_edit %}
-      <a class="btn btn--icon" href="{% url 'appointments:edit' a.pk %}" aria-label="Изменить запись {{ a.slot.start_at|date:'d.m.Y' }} {{ a.slot.start_at|time:'H:i' }}" title="Изменить">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
-      </a>
-    {% endif %}
-    {# 7. «Удалить» — сообщение «Запись удалена» с кнопкой «Отменить» #}
-    {% if a.can_delete %}
-      <form class="inline-form" method="post" action="{% url 'appointments:delete' a.pk %}">
-        {% csrf_token %}
-        <button class="btn btn--icon" type="submit" aria-label="Удалить запись {{ a.slot.start_at|date:'d.m.Y' }} {{ a.slot.start_at|time:'H:i' }}" title="Удалить">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/></svg>
-        </button>
-      </form>
-    {% elif a.can_edit %}
-      <span class="btn btn--icon" aria-disabled="true" title="Оплаченную запись может отменить только администратор (с возвратом оплаты)">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg>
-        <span class="sr-only">Удаление недоступно: запись оплачена</span>
-      </span>
-    {% endif %}
+    <div class="appt-actions">
+      {# 5. «Оплатить» — только у неоплаченных неотменённых записей; место под кнопку остаётся, чтобы значки стояли ровно #}
+      <span class="appt-actions__pay">{% if a.can_pay %}<a class="btn btn--outline btn--small" href="{% url 'payments:pay' a.pk %}">Оплатить</a>{% endif %}</span>
+      {# 6. «Изменить» #}
+      {% if a.can_edit %}
+        <a class="btn btn--icon btn--icon-edit" href="{% url 'appointments:edit' a.pk %}" aria-label="Изменить запись {{ a.slot.start_at|date:'d.m.Y' }} {{ a.slot.start_at|time:'H:i' }}" title="Изменить">
+          <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 16 L3 12 L12.5 2.5 L15.5 5.5 L6 15Z M10.5 4.5 L13.5 7.5"/></svg>
+        </a>
+      {% endif %}
+      {# 7. «Удалить» — снэкбар «Запись удалена · ОТМЕНИТЬ» #}
+      {% if a.can_delete %}
+        <form class="inline-form" method="post" action="{% url 'appointments:delete' a.pk %}">
+          {% csrf_token %}
+          <button class="btn btn--icon btn--icon-delete" type="submit" aria-label="Удалить запись {{ a.slot.start_at|date:'d.m.Y' }} {{ a.slot.start_at|time:'H:i' }}" title="Удалить">
+            <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5 H15 M7 5 V3 H11 V5 M4.5 5 L5.5 16 H12.5 L13.5 5 M7.5 8 V13 M10.5 8 V13"/></svg>
+          </button>
+        </form>
+      {% elif a.can_edit %}
+        <span class="btn btn--icon btn--icon-delete" aria-disabled="true" title="Оплаченную запись может отменить только администратор (с возвратом оплаты)">
+          <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5 H15 M7 5 V3 H11 V5 M4.5 5 L5.5 16 H12.5 L13.5 5 M7.5 8 V13 M10.5 8 V13"/></svg>
+          <span class="sr-only">Удаление недоступно: запись оплачена</span>
+        </span>
+      {% endif %}
+    </div>
   </td>
 </tr>

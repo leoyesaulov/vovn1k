@@ -1,0 +1,71 @@
+/*
+ * Раздел администратора «Записи и оплаты» (макет p13) и форма «Добавить запись» / «Изменение записи».
+ * Общие компоненты (.card, .filter-card, .toolbar, .table, .badge, .btn--icon, .pagination) — в static/css/app.css.
+ */
+
+/* --- Фильтры: Пациент · Врач · Статус записи · Оплата · Найти ---------------- */
+.admin-filters { padding-bottom: 12px; margin-bottom: 20px; }
+.admin-filters > .toolbar { gap: 12px; flex-wrap: nowrap; }
+.admin-filters .toolbar .field { min-width: 0; }
+/* Ширины полей в пропорциях макета: 220 / 170 / 150 / 150 */
+.admin-filters .admin-filters__q { flex: 22 1 0; }
+.admin-filters .admin-filters__doctor { flex: 17 1 0; }
+.admin-filters .admin-filters__select { flex: 15 1 0; }
+.admin-filters .toolbar__buttons .btn { min-width: 112px; }
+
+/* Вторая строка: «Период приёма» (даты) и «Сбросить фильтры» */
+.admin-filters__more { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; margin-top: 8px; }
+.admin-filters__period { flex: 1; }
+.admin-filters__period > summary { list-style: none; margin-left: -8px; }
+.admin-filters__period > summary::-webkit-details-marker { display: none; }
+.admin-filters__period > summary::after {
+  content: ""; width: 8px; height: 8px; margin: 0 4px 4px 4px;
+  border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg);
+}
+.admin-filters__period[open] > summary::after { transform: rotate(-135deg); margin-bottom: 0; margin-top: 4px; }
+.admin-filters .admin-filters__dates { margin: 16px 0 12px; max-width: 420px; gap: 12px; flex-wrap: nowrap; }
+
+/* --- Таблица записей ------------------------------------------------------- */
+.admin-table .table td { padding-top: 8px; padding-bottom: 8px; }
+.admin-table td.num { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.admin-table__date { font-weight: 500; }
+.row-actions { display: flex; gap: 0; justify-content: flex-end; align-items: center; }
+
+/* Меню значка «Оплата»: «Отметить оплаченной», «Оформить возврат», «Требует проверки» */
+.pay-menu { position: relative; }
+.pay-menu > summary { list-style: none; }
+.pay-menu > summary::-webkit-details-marker { display: none; }
+.pay-menu[open] > summary { background: var(--green-bg); }
+.pay-menu__list {
+  min-width: 280px; margin-top: 4px; padding: 8px 0;
+  border: 1px solid var(--divider); border-radius: var(--radius-card);
+  background: var(--surface); box-shadow: var(--shadow-hover);
+  text-align: left; white-space: normal;
+}
+/* На широком экране таблица помещается целиком: меню всплывает поверх строк.
+   На узком обёртка таблицы прокручивается, поэтому меню раскрывается внутри строки. */
+@media (min-width: 1000px) {
+  .admin-table { overflow: visible; }
+  .pay-menu__list { position: absolute; right: 0; top: 100%; z-index: 5; }
+}
+.pay-menu__list form { margin: 0; }
+.pay-menu__list button, .pay-menu__list .pay-menu__note {
+  display: block; width: 100%; padding: 8px 16px; border: 0; background: transparent;
+  font: inherit; text-align: left; color: var(--text); cursor: pointer;
+}
+.pay-menu__list button:hover, .pay-menu__list button:focus-visible { background: var(--primary-light); color: var(--primary-dark); }
+.pay-menu__list .pay-menu__note { color: var(--text-muted); cursor: default; font-size: var(--font-size-caption); }
+
+/* --- Нумерация страниц ‹ 1 2 3 › под таблицей ------------------------------ */
+.admin-table + .pagination { margin-top: 48px; }
+.pagination .pagination__arrow { min-width: 32px; height: 32px; display: grid; place-items: center; border-radius: 50%; }
+
+/* --- Форма записи: карточка с полями слева, сводка справа ------------------ */
+.admin-form__reload { margin: -16px 0 24px; }
+.admin-form .form-actions { margin-top: 8px; }
+.admin-summary .summary { margin-bottom: 24px; }
+
+@media (max-width: 900px) {
+  .admin-filters > .toolbar { flex-wrap: wrap; }
+  .admin-filters .admin-filters__q, .admin-filters .admin-filters__doctor, .admin-filters .admin-filters__select { flex: 1 1 200px; }
+}

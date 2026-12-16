@@ -1,26 +1,52 @@
-{% load ui %}
 {% if doctors %}
 <div class="grid-cards">
   {% for d in doctors %}
   <article class="card doctor-card">
-    <div class="doctor-card__head">
-      {% if d.photo %}<img class="avatar" src="{{ d.photo.url }}" alt="">{% else %}<span class="avatar" aria-hidden="true">{{ d.initials }}</span>{% endif %}
-      <div>
-        <h2 class="doctor-card__name">{{ d.full_name }}</h2>
-        <div class="muted">{{ d.specialty.name }} · стаж {{ d.experience_display }}</div>
+    {% if d.photo %}<img class="avatar" src="{{ d.photo.url }}" alt="">{% else %}<span class="avatar" aria-hidden="true">{{ d.initials }}</span>{% endif %}
+    <div class="doctor-card__body">
+      <h2 class="doctor-card__name">{{ d.user.short_name }}</h2>
+      <p class="doctor-card__meta muted">{{ d.specialty.name }} · стаж {{ d.experience_display }}</p>
+      {# Не более трёх услуг, остальные — «ещё N» (ЛР №3, табл. 1.3) #}
+      {% with services=d.services.all %}
+      {% if services %}
+      <div class="tags">
+        {% for s in services|slice:":3" %}<span class="tag">{{ s.name }}</span>{% endfor %}
+        {% if services|length > 3 %}<span class="tag">ещё {{ services|length|add:"-3" }}</span>{% endif %}
+      </div>
+      {% endif %}
+      {% endwith %}
+      <div class="doctor-card__foot">
+        <span class="doctor-card__nearest">Ближайшее время: {% if d.nearest_label %}{{ d.nearest_label }}{% else %}нет свободного времени{% endif %}</span>
+        <a class="btn btn--outline" href="{% url 'schedule:doctor_schedule' d.pk %}" aria-label="Расписание: {{ d.user.short_name }}">Расписание</a>
       </div>
     </div>
-    {# Не более трёх услуг, остальные скрыты (ЛР №3, табл. 1.3) #}
-    {% with services=d.services.all %}
-    <div class="tags">
-      {% for s in services|slice:":3" %}<span class="tag">{{ s.name }} · {{ s.price|rub }}</span>{% endfor %}
-      {% if services|length > 3 %}<span class="tag">ещё {{ services|length|add:"-3" }}</span>{% endif %}
-    </div>
-    {% endwith %}
-    <a class="btn" href="{% url 'schedule:doctor_schedule' d.pk %}">Расписание</a>
   </article>
   {% endfor %}
 </div>
+{% if page_obj.paginator.num_pages > 1 %}
+{# Нумерация ‹ 1 2 3 ›: ссылки сохраняют условия поиска; поиск при вводе всегда начинает с первой страницы #}
+<nav class="pagination" aria-label="Страницы списка врачей">
+  {% if page_obj.has_previous %}
+    <a class="pagination__arrow" href="{% url 'catalog:doctors' %}?{% if filter_query %}{{ filter_query }}&amp;{% endif %}page={{ page_obj.previous_page_number }}" aria-label="Предыдущая страница">{% include "catalog/_chevron.html" with dir="left" %}</a>
+  {% else %}
+    <a class="pagination__arrow" aria-disabled="true" aria-label="Предыдущая страница">{% include "catalog/_chevron.html" with dir="left" %}</a>
+  {% endif %}
+  {% for n in page_range %}
+    {% if n == page_obj.paginator.ELLIPSIS %}
+      <span class="pagination__gap">…</span>
+    {% elif n == page_obj.number %}
+      <span aria-current="page">{{ n }}</span>
+    {% else %}
+      <a href="{% url 'catalog:doctors' %}?{% if filter_query %}{{ filter_query }}&amp;{% endif %}page={{ n }}">{{ n }}</a>
+    {% endif %}
+  {% endfor %}
+  {% if page_obj.has_next %}
+    <a class="pagination__arrow" href="{% url 'catalog:doctors' %}?{% if filter_query %}{{ filter_query }}&amp;{% endif %}page={{ page_obj.next_page_number }}" aria-label="Следующая страница">{% include "catalog/_chevron.html" with dir="right" %}</a>
+  {% else %}
+    <a class="pagination__arrow" aria-disabled="true" aria-label="Следующая страница">{% include "catalog/_chevron.html" with dir="right" %}</a>
+  {% endif %}
+</nav>
+{% endif %}
 {% else %}
 <div class="card empty">Врачи не найдены. Измените условия поиска.</div>
 {% endif %}

@@ -1,9 +1,11 @@
 {% extends "base.html" %}
 {% block title %}Доступ запрещён{% endblock %}
 {% block content %}
-<div class="card empty">
-  <h1 class="page-title">Доступ запрещён</h1>
-  <p>Этот раздел недоступен для вашей роли.</p>
-  <a class="btn" href="{% url 'catalog:doctors' %}">К списку врачей</a>
-</div>
+{# Макета нет — по правилам шаблона сайта s3: узкая карточка по центру, одна основная (бирюзовая) кнопка #}
+<section class="card card--narrow" aria-labelledby="error-title">
+  <p class="badge badge--grey">Ошибка 403</p>
+  <h1 class="page-title" id="error-title">Доступ запрещён</h1>
+  <p class="muted">Этот раздел недоступен для вашей роли.</p>
+  <a class="btn btn--block" href="{% url 'catalog:doctors' %}">К списку врачей</a>
+</section>
 {% endblock %}

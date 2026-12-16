@@ -1,0 +1,26 @@
+/* Страница «Врачи» (макет p04): дополняет общие классы app.css. */
+
+/* Фильтр: поле поиска шире списка специальностей (330 / 230 px на макете) */
+.doctor-filter .doctor-filter__q { flex: 330 1 0; }
+.doctor-filter .doctor-filter__specialty { flex: 230 1 0; }
+.doctor-filter .toolbar__buttons { gap: 16px; }
+.doctor-filter .doctor-filter__submit { min-width: 112px; }
+
+/* Карточка врача: аватар слева, справа ФИО, специальность, услуги и строка «Ближайшее время» */
+.doctor-card { flex-direction: row; align-items: flex-start; gap: 16px; padding: 20px; }
+.doctor-card__body { display: flex; flex-direction: column; flex: 1; min-width: 0; align-self: stretch; }
+.doctor-card .doctor-card__name { font-size: 17px; font-weight: 500; line-height: 1.3; margin: 4px 0 0; }
+.doctor-card__meta { margin: 4px 0 0; }
+.doctor-card .tags { margin-top: 12px; }
+.doctor-card__foot {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  margin-top: auto; padding-top: 16px;
+}
+.doctor-card__nearest { font-size: 13px; color: var(--text-muted); }
+.doctor-card__foot .btn { margin-top: 0; align-self: center; flex: none; min-height: 36px; padding: 4px 24px; }
+
+.pagination .chevron { display: block; }
+
+@media (max-width: 720px) {
+  .doctor-filter .doctor-filter__q, .doctor-filter .doctor-filter__specialty { flex-basis: 100%; }
+}

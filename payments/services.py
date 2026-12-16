@@ -10,6 +10,10 @@
     он же ключ идемпотентности для шлюза: повторное нажатие «Оплатить»
     с тем же идентификатором не создаёт второй платёж и не списывает деньги дважды;
   * данные карты передаются только шлюзу, в БД сохраняются лишь последние 4 цифры;
+  * способ оплаты — банковская карта или СБП (Система быстрых платежей); при оплате
+    через СБП данные карты не запрашиваются и шлюзу не передаются, способ сохраняется
+    в платеже и в журнале; если шлюз не поддерживает СБП, оплата отклоняется
+    до создания платежа — деньги не списаны;
   * обращение к банку выполняется вне транзакции БД: сначала фиксируется платёж
     «Не оплачена» (pending), затем вызывается шлюз, затем результат сохраняется
     отдельной транзакцией — запись о платеже не теряется при любом сбое;
@@ -64,6 +68,16 @@ AWAITING_CHECK_HINT = (
     ": банк не подтвердил, списаны ли деньги. Не оплачивайте повторно — администратор проверит списание"
 )
 ALREADY_PROCESSED = "Эта операция уже обработана. Обновите страницу и повторите оплату"
+SBP_UNAVAILABLE = (
+    "СБП не поддерживается платёжным шлюзом банка. Выберите оплату банковской картой. "
+    "Запись остаётся «Не оплачена», деньги не списаны"
+)
+NO_CARD = "Введите данные банковской карты"
+BAD_METHOD = "Выберите способ оплаты: банковская карта или СБП"
+METHOD_MISMATCH = (
+    "Предыдущая попытка этой оплаты выполнялась способом «{method}», и банк ещё не подтвердил её результат. "
+    "Повторите оплату тем же способом (деньги не спишутся дважды) или дождитесь проверки администратором"
+)
 OPERATION_RE = re.compile(r"^[0-9a-f]{32}$")
 # Платежи, по которым банк ещё может вернуть результат: повтор с тем же ключом допустим
 RETRYABLE = (Payment.Status.PENDING, Payment.Status.UNKNOWN)
@@ -136,8 +150,8 @@ def is_cash(payment):
 
 
 def audit_object(payment):
-    """Объект события журнала: «Payment#12 service 1500.00 card» — вид, сумма, касса или карта."""
-    method = "cash" if is_cash(payment) else "card"
+    """Объект события журнала: «Payment#12 service 1500.00 card» — вид, сумма, способ (card, sbp, cash)."""
+    method = "cash" if is_cash(payment) else (payment.method or Payment.Method.CARD)
     return f"Payment#{payment.pk} {payment.kind} {Decimal(payment.amount):.2f} {method}"[:128]
 
 
@@ -170,7 +184,7 @@ def _check_payable(appt, kind):
         raise PaymentError(AWAITING_CHECK[kind] + AWAITING_CHECK_HINT)
 
 
-def _start(appointment, kind, card, actor, key):
+def _start(appointment, kind, card, actor, key, method):
     """Фаза 1: платёж «Не оплачена» фиксируется в БД до обращения к банку."""
     with transaction.atomic():
         appt = _lock_appointment(appointment)
@@ -182,6 +196,12 @@ def _start(appointment, kind, card, actor, key):
             if existing.status == Payment.Status.PAID:
                 return existing, True
             if existing.status in RETRYABLE:
+                if existing.method != method:
+                    # Повтор с тем же ключом возможен только тем же способом: банк знает
+                    # операцию по ключу и способу, другой способ мог бы списать деньги дважды
+                    raise PaymentError(
+                        METHOD_MISMATCH.format(method=Payment.Method(existing.method).label), retry_same_key=True
+                    )
                 # Результат прежней попытки неизвестен: повторяем с тем же ключом,
                 # банк вернёт результат первой операции и не спишет деньги дважды
                 return existing, False
@@ -189,7 +209,7 @@ def _start(appointment, kind, card, actor, key):
         _check_payable(appt, kind)
         payment = Payment.objects.create(
             appointment=appt, kind=kind, amount=amount_for(appt, kind), status=Payment.Status.PENDING,
-            external_id=key, card_last4=card.last4,
+            external_id=key, method=method, card_last4=card.last4 if card is not None else "",
         )
         return payment, False
 
@@ -198,7 +218,11 @@ def _charge(gateway, payment, card, key):
     """Фаза 2: обращение к банку вне транзакции. Любое исключение — результат неизвестен."""
     description = f"МедЛайн: запись №{payment.appointment_id}, {Payment.Kind(payment.kind).label.lower()}"
     try:
-        result = gateway.charge(payment.amount, card, description, idempotency_key=key)
+        if payment.method == Payment.Method.SBP:
+            # СБП: клиент подтверждает перевод в приложении банка, данные карты не передаются
+            result = gateway.charge_sbp(payment.amount, description, idempotency_key=key)
+        else:
+            result = gateway.charge(payment.amount, card, description, idempotency_key=key)
     except Exception as exc:  # noqa: BLE001 — запись о платеже не должна потеряться
         logger.warning("Сбой платёжного шлюза при оплате %s: %s", payment.pk, exc.__class__.__name__)
         result = None
@@ -290,20 +314,30 @@ def _finish(gateway, payment, result, actor, request):
     return payment
 
 
-def pay(appointment, kind, card, actor, request=None, operation_id=None):
+def pay(appointment, kind, card, actor, request=None, operation_id=None, method=Payment.Method.CARD):
     """
-    Оплата записи картой через платёжный шлюз (операция 6 руководства пользователя).
+    Оплата записи через платёжный шлюз картой или через СБП (операция 6 руководства пользователя).
 
-    card — gateway.Card (данные карты только в памяти); operation_id — идентификатор
-    операции из скрытого поля формы. Возвращает успешный платёж или вызывает PaymentError.
+    card — gateway.Card (данные карты только в памяти); при method="sbp" не используется
+    и может быть None. operation_id — идентификатор операции из скрытого поля формы.
+    Возвращает успешный платёж или вызывает PaymentError.
 
     Три фазы: (1) транзакция — проверки и платёж «Не оплачена»; (2) вызов банка
     вне транзакции; (3) транзакция — итоговый статус платежа.
     """
     _check_kind(kind)
+    if method not in Payment.Method.values:
+        raise PaymentError(BAD_METHOD)
+    if method == Payment.Method.SBP:
+        card = None  # данные карты при оплате через СБП не передаются шлюзу
+    elif card is None:
+        raise PaymentError(NO_CARD)
     key = operation_key(appointment, kind, operation_id)
     gateway = get_gateway()
-    payment, done = _start(appointment, kind, card, actor, key)
+    if method == Payment.Method.SBP and not getattr(gateway, "supports_sbp", False):
+        # Отказ до создания платежа и до обращения к банку: деньги не списаны
+        raise PaymentError(SBP_UNAVAILABLE)
+    payment, done = _start(appointment, kind, card, actor, key, method)
     if done:
         return payment
     result = _charge(gateway, payment, card, key)

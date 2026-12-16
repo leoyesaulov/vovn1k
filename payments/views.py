@@ -69,9 +69,10 @@ def pay(request, appointment_id):
         if form.is_valid():
             kind = form.cleaned_data["kind"]
             try:
+                # При оплате через СБП form.card() — None: данные карты шлюзу не передаются
                 services.pay(
                     appointment, kind, form.card(), actor=request.user, request=request,
-                    operation_id=form.cleaned_data["operation_id"],
+                    operation_id=form.cleaned_data["operation_id"], method=form.cleaned_data["method"],
                 )
             except services.PaymentError as exc:
                 # Номер карты и CVC не возвращаются в форму. Новый идентификатор операции —
@@ -94,7 +95,9 @@ def pay(request, appointment_id):
                 return redirect("appointments:my")
     else:
         form = PaymentForm(
-            initial={"kind": available[0], "operation_id": services.new_operation_id()},
+            initial={
+                "kind": available[0], "method": Payment.Method.CARD, "operation_id": services.new_operation_id(),
+            },
             available_kinds=available,
         )
 

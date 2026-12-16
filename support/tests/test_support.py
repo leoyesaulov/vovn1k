@@ -4,6 +4,7 @@
 """
 from django.test import TestCase
 from django.urls import reverse
+from django.utils import timezone
 
 from accounts.models import User
 from audit.models import AuditEvent
@@ -44,7 +45,10 @@ class ClientSupportTests(SupportTestCase):
         self.client.force_login(self.alice)
         response = self.client.get(self.url)
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "Новое обращение")
+        self.assertContains(response, "Опишите вопрос — администратор ответит в течение рабочего дня")
+        self.assertContains(response, "Тема обращения")
+        self.assertContains(response, "Мои обращения")
+        self.assertContains(response, "btn--accent", count=1)
         for topic in ("Вопрос по записи", "Оплата", "Технический вопрос", "Другое"):
             self.assertContains(response, topic)
         self.assertContains(response, "data-guard")
@@ -68,9 +72,11 @@ class ClientSupportTests(SupportTestCase):
         self.assertEqual(event.ip, "10.1.1.1")
         # Обращение появилось в списке «Мои обращения» со статусом «Открыто»
         response = self.client.get(self.url)
+        self.assertContains(response, f'id="ticket-{ticket.pk}"')
         self.assertContains(response, "Вопрос по записи")
-        self.assertContains(response, MESSAGE)
-        self.assertContains(response, "Открыто")
+        self.assertContains(response, timezone.localtime(ticket.created_at).strftime("%d.%m.%Y"))
+        self.assertContains(response, '<span class="badge badge--blue">Открыто</span>', html=True)
+        self.assertNotContains(response, "Обращений пока нет")
 
     def test_message_boundaries(self):
         self.client.force_login(self.alice)
@@ -143,7 +149,9 @@ class ClientSupportTests(SupportTestCase):
     def test_message_is_escaped(self):
         self.client.force_login(self.alice)
         self.client.post(self.url, {"topic": "other", "message": "<script>alert('x')</script>"})
-        response = self.client.get(self.url)
+        ticket = Ticket.objects.get()
+        self.client.force_login(self.admin)
+        response = self.client.get(reverse("support:admin"), {"ticket": ticket.pk})
         self.assertNotContains(response, "<script>alert('x')</script>")
         self.assertContains(response, "&lt;script&gt;")
 
@@ -169,30 +177,101 @@ class AdminSupportTests(SupportTestCase):
     def test_list_shows_client_and_unread_dot(self):
         Ticket.objects.create(client=self.bob, topic="technical", message="Не открывается страница оплаты", status="closed")
         self.client.force_login(self.admin)
-        response = self.client.get(self.url)
+        response = self.client.get(self.url, {"status": "all"})
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Алексеева Т.")
         self.assertContains(response, "Борисов Т.")
-        self.assertContains(response, "unread-dot", count=1)
-        self.assertContains(response, "Новых: 1")
+        self.assertContains(response, 'class="unread-dot"', count=1)
+        self.assertEqual(response.context["open_count"], 1)
+
+    def test_tabs_with_counts_from_db(self):
+        """Вкладки «Новые (N) | В работе (N) | Закрытые» со счётчиками из БД; по умолчанию — «Новые»."""
+        Ticket.objects.create(client=self.bob, topic="other", message=MESSAGE)
+        Ticket.objects.create(client=self.bob, topic="other", message=MESSAGE, status="in_progress")
+        Ticket.objects.create(client=self.bob, topic="other", message=MESSAGE, status="closed")
+        self.client.force_login(self.admin)
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Обращения клиентов")
+        self.assertContains(
+            response, f'<a class="tab tab--active" href="{self.url}" aria-current="page">Новые (2)</a>', html=True
+        )
+        self.assertContains(response, f'<a class="tab" href="{self.url}?status=in_progress">В работе (1)</a>', html=True)
+        self.assertContains(response, f'<a class="tab" href="{self.url}?status=closed">Закрытые</a>', html=True)
+        self.assertNotContains(response, 'name="status" data-autosubmit')  # старый фильтр-список заменён вкладками
+        self.assertEqual(len(response.context["tickets"]), 2)
+        response = self.client.get(self.url, {"status": "in_progress"})
+        self.assertContains(response, "tab tab--active", count=1)
+        self.assertContains(response, 'aria-current="page">В работе (1)</a>')
 
     def test_filter_by_status(self):
         closed = Ticket.objects.create(client=self.bob, topic="technical", message="Закрытое обращение Боба", status="closed")
         self.client.force_login(self.admin)
         response = self.client.get(self.url, {"status": "closed"})
         self.assertEqual(list(response.context["tickets"]), [closed])
-        response = self.client.get(self.url, {"status": "bogus"})
+        response = self.client.get(self.url, {"status": "all"})
         self.assertEqual(len(response.context["tickets"]), 2)
+        # Неизвестный статус — вкладка по умолчанию «Новые»
+        response = self.client.get(self.url, {"status": "bogus"})
+        self.assertEqual(list(response.context["tickets"]), [self.ticket])
+
+    def test_list_item_structure(self):
+        """Карточка в списке: аватар с инициалами, имя, тема, превью, время; выбранная — list-item--active."""
+        self.client.force_login(self.admin)
+        response = self.client.get(self.url, {"ticket": self.ticket.pk})
+        self.assertContains(response, '<span class="avatar avatar--medium" aria-hidden="true">АТ</span>', html=True)
+        self.assertContains(response, '<span class="ticket-item__topic">Оплата</span>', html=True)
+        self.assertContains(response, f'<span class="ticket-item__preview">{MESSAGE}</span>', html=True)
+        self.assertContains(response, "list-item--active", count=1)
+        self.assertContains(response, f'href="{self.url}?ticket={self.ticket.pk}" aria-current="true"')
+        time = timezone.localtime(self.ticket.created_at).strftime("%H:%M")
+        self.assertContains(response, f">{time}</time>")
+
+    def test_list_time_format(self):
+        from datetime import datetime, timedelta
+
+        from support.views import list_time
+
+        tz = timezone.get_current_timezone()
+        now = datetime(2026, 10, 21, 12, 0, tzinfo=tz)
+        self.assertEqual(list_time(datetime(2026, 10, 21, 10, 42, tzinfo=tz), now), "10:42")
+        self.assertEqual(list_time(now - timedelta(days=1), now), "вчера")
+        self.assertEqual(list_time(datetime(2026, 10, 19, 9, 0, tzinfo=tz), now), "19.10")
+        self.assertEqual(list_time(datetime(2025, 10, 19, 9, 0, tzinfo=tz), now), "19.10.2025")
+
+    def test_empty_detail(self):
+        self.client.force_login(self.admin)
+        response = self.client.get(self.url)
+        self.assertContains(response, "Выберите обращение в списке")
+        self.assertNotContains(response, "btn--accent")
 
     def test_detail_shows_contacts(self):
         self.client.force_login(self.admin)
         response = self.client.get(self.url, {"ticket": self.ticket.pk})
-        self.assertContains(response, "Алексеева Тест")
+        self.assertContains(response, f"Обращение №{self.ticket.pk}")
+        self.assertContains(response, "Алексеева Т. · Оплата")
         self.assertContains(response, "+7 (900) 555-00-01")
         self.assertContains(response, "alice@clinic.test")
         self.assertContains(response, MESSAGE)
+        self.assertContains(response, "Ответ клиенту")
+        self.assertContains(response, "Статус обращения")
+        self.assertContains(response, 'form="status-form" data-status-select')
         self.assertContains(response, "Отправить ответ")
-        self.assertContains(response, "Взять в работу")
+        self.assertContains(response, "Закрыть обращение")
+        self.assertContains(response, "btn--accent", count=1)
+        # Порядок как на макете: ответ → статус → «Отправить ответ» → «Закрыть обращение»
+        html = response.content.decode()
+        order = [html.index(text) for text in ("Ответ клиенту", "Статус обращения", "Отправить ответ", "Закрыть обращение")]
+        self.assertEqual(order, sorted(order))
+
+    def test_closed_ticket_offers_reopen(self):
+        self.ticket.status = Ticket.Status.CLOSED
+        self.ticket.save(update_fields=["status"])
+        self.client.force_login(self.admin)
+        response = self.client.get(self.url, {"status": "closed", "ticket": self.ticket.pk})
+        self.assertContains(response, "Открыть повторно")
+        self.assertNotContains(response, "Закрыть обращение")
+        self.assertContains(response, "Статус обращения")
 
     def test_take_into_work(self):
         self.client.force_login(self.admin)
@@ -206,9 +285,9 @@ class AdminSupportTests(SupportTestCase):
         self.client.force_login(self.admin)
         answer = "Ваша запись перенесена на 10:30, проверьте раздел «Мои записи»."
         response = self.client.post(
-            reverse("support:admin_answer", args=[self.ticket.pk]), {"answer": answer, "filter": "open"}
+            reverse("support:admin_answer", args=[self.ticket.pk]), {"answer": answer, "filter": "in_progress"}
         )
-        self.assertRedirects(response, f"{self.url}?status=open&ticket={self.ticket.pk}")
+        self.assertRedirects(response, f"{self.url}?status=in_progress&ticket={self.ticket.pk}")
         self.ticket.refresh_from_db()
         self.assertEqual(self.ticket.status, Ticket.Status.ANSWERED)
         self.assertEqual(self.ticket.answer, answer)
@@ -218,9 +297,9 @@ class AdminSupportTests(SupportTestCase):
 
         self.client.force_login(self.alice)
         response = self.client.get(reverse("support:client"))
-        self.assertContains(response, "Ответ администратора")
+        self.assertContains(response, "Ответ администратора:")
         self.assertContains(response, "Ваша запись перенесена на 10:30")
-        self.assertContains(response, "Отвечено")
+        self.assertContains(response, '<span class="badge badge--green">Отвечено</span>', html=True)
 
     def test_answer_validation(self):
         self.client.force_login(self.admin)

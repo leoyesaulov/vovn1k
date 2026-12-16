@@ -368,8 +368,12 @@ class EditCancelRestoreTests(BookingFixture):
         a_past = make_appointment(self.client_a, past)
         cancelled = make_appointment(self.client_a, self.slot1030, status=Appointment.Status.CANCELLED)
         page = self.client.get(reverse("appointments:my"))
-        self.assertEqual([a.pk for a in page.context["upcoming"]], [self.appt.pk, a_later.pk])
-        self.assertEqual({a.pk for a in page.context["archive"]}, {a_past.pk, cancelled.pk})
+        self.assertEqual(page.context["tab"], "upcoming")
+        self.assertEqual([a.pk for a in page.context["items"]], [self.appt.pk, a_later.pk])
+        past_tab = self.client.get(reverse("appointments:my"), {"tab": "past"})
+        self.assertEqual([a.pk for a in past_tab.context["items"]], [a_past.pk])
+        cancelled_tab = self.client.get(reverse("appointments:my"), {"tab": "cancelled"})
+        self.assertEqual([a.pk for a in cancelled_tab.context["items"]], [cancelled.pk])
 
 
 class AccessControlTests(BookingFixture):

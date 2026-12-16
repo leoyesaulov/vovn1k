@@ -1,7 +1,8 @@
 """
-Ограничение частоты попыток входа (защита от подбора пароля).
+Ограничение частоты попыток входа (защита от подбора пароля)
+и запросов на восстановление пароля (защита от рассылки писем).
 
-Счётчик неудачных попыток берётся из журнала событий (auth.login_failed),
+Счётчики берутся из журнала событий (auth.login_failed, auth.password_reset_request),
 поэтому ограничение действует сразу для всех рабочих процессов gunicorn
 и не требует внешнего хранилища (кэша, Redis).
 """
@@ -60,3 +61,32 @@ def is_throttled(login, ip):
     if ip and failures.filter(ip=ip).count() >= MAX_FAILURES_PER_IP:
         return True
     return False
+
+
+# --- Восстановление пароля -------------------------------------------------
+# Не более 3 писем на один адрес и 10 запросов с одного IP-адреса за 15 минут.
+# Лимит по адресу срабатывает незаметно (письмо не отправляется, ответ тот же),
+# чтобы по ответу нельзя было узнать, зарегистрирован ли e-mail.
+MAX_RESETS_PER_EMAIL = 3
+MAX_RESETS_PER_IP = 10
+
+RESET_ACTION = "auth.password_reset_request"
+RESET_THROTTLED_ACTION = "auth.password_reset_throttled"
+RESET_DONE_ACTION = "auth.password_reset"
+RESET_THROTTLE_MESSAGE = "Слишком много запросов на восстановление пароля. Повторите попытку через 15 минут."
+
+
+def reset_ip_throttled(ip):
+    """True, если с IP-адреса за окно отправлено слишком много запросов на восстановление пароля."""
+    if not ip:
+        return False
+    since = timezone.now() - WINDOW
+    requests = AuditEvent.objects.filter(action__in=(RESET_ACTION, RESET_THROTTLED_ACTION), created_at__gte=since)
+    return requests.filter(ip=ip).count() >= MAX_RESETS_PER_IP
+
+
+def reset_email_throttled(email):
+    """True, если на адрес за окно уже отправлено предельное число писем."""
+    since = timezone.now() - WINDOW
+    sent = AuditEvent.objects.filter(action=RESET_ACTION, object=email, created_at__gte=since)
+    return sent.count() >= MAX_RESETS_PER_EMAIL

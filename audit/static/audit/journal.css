@@ -1,10 +1,26 @@
-/* Страница «Журнал событий». */
+/*
+ * Страница «Журнал событий». Макета нет — оформление по правилам шаблона сайта s3.
+ * Общие компоненты (.filter-card, .toolbar, .table, .badge, .pagination) — в static/css/app.css.
+ */
 
-.journal-actions { align-self: flex-end; }
+/* Фильтры: Действие · Пользователь · С даты · По дату · Показать */
+.journal-filters .toolbar { gap: 12px; }
+.journal-filters .toolbar .field { min-width: 140px; }
+.journal-filters .journal-filters__action { flex: 2 1 200px; }
+.journal-filters .journal-filters__user { flex: 2 1 200px; }
+.journal-filters .journal-filters__date { flex: 1 1 140px; }
+.journal-filters__reset { margin: 8px 0 -12px -8px; }
+
+.journal-count { margin: 0 0 8px; }
+
+/* Таблица событий */
 .journal-table td { vertical-align: top; }
-.journal-table code { font-size: 11px; }
-.journal-row--warn td:first-child { box-shadow: inset 3px 0 0 var(--red); }
-.nowrap { white-space: nowrap; }
+.journal-table__date { font-weight: 500; }
+.journal-table .badge { white-space: normal; padding: 4px 12px; line-height: 16px; }
+.journal-table code { font-size: var(--font-size-caption); }
+/* Неудачный вход отмечен красной полосой слева (и красной меткой с текстом) */
+.journal-row--warn td:first-child { box-shadow: inset 4px 0 0 var(--error); }
 
-.pagination { display: flex; gap: 8px; align-items: center; justify-content: center; flex-wrap: wrap; margin-top: 24px; }
-.pagination__label { padding: 0 8px; color: var(--text-muted); }
+/* Нумерация страниц ‹ 1 2 3 › */
+.journal-wrap + .pagination { margin-top: 24px; }
+.pagination .pagination__arrow { min-width: 32px; height: 32px; display: grid; place-items: center; border-radius: 50%; }

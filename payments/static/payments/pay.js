@@ -5,6 +5,8 @@
  *  - срок действия: собственная маска ММ/ГГ; ввод ММ/ГГГГ автоматически приводится к ММ/ГГ
  *    (доработка по итогам юзабилити-тестирования, ЛР №6); истёкший срок — ошибка рядом с полем;
  *  - сумма и надпись на кнопке меняются при выборе «Услуга / Приём»;
+ *  - способ оплаты «СБП»: поля карты скрываются и отключаются (не проверяются и не отправляются),
+ *    показывается блок с QR-кодом; без JS видны оба блока, способ определяет сервер;
  *  - после нажатия «Оплатить» кнопка блокируется, чтобы исключить повторную отправку.
  * Все проверки повторяются на сервере.
  */
@@ -18,6 +20,8 @@
   var card = form.querySelector("[data-card]");
   var expiry = form.querySelector("[data-expiry]");
   var cvc = form.querySelector("[data-cvc]");
+  var cardBlock = form.querySelector("[data-pay-card]");
+  var sbpBlock = form.querySelector("[data-pay-sbp]");
   var touched = {};
 
   function digits(value) { return (value || "").replace(/\D/g, ""); }
@@ -132,6 +136,21 @@
     });
   });
 
+  // Способ оплаты: «Банковская карта» — поля карты, «СБП» — QR-код
+  function applyMethod() {
+    var checked = form.querySelector('input[name="method"]:checked');
+    var sbp = Boolean(checked) && checked.value === "sbp";
+    if (cardBlock) {
+      cardBlock.hidden = sbp;
+      cardBlock.querySelectorAll("input, button").forEach(function (el) { el.disabled = sbp; });
+    }
+    if (sbpBlock) sbpBlock.hidden = !sbp;
+    refreshGuard();
+  }
+  form.querySelectorAll('input[name="method"]').forEach(function (radio) {
+    radio.addEventListener("change", applyMethod);
+  });
+
   // Блокировка повторной отправки (сервер дополнительно защищён идентификатором операции)
   form.addEventListener("submit", function (event) {
     if (event.defaultPrevented) return;
@@ -153,5 +172,5 @@
   card.setCustomValidity(checkCard());
   expiry.setCustomValidity(checkExpiry());
   cvc.setCustomValidity(checkCvc());
-  refreshGuard();
+  applyMethod();
 })();

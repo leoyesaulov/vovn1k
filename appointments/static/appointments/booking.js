@@ -4,7 +4,9 @@
  *   «Врач» + «Дата» → список «Время» (только свободное время дня).
  * Данные приходят в формате JSON с адреса data-options-url. Без JavaScript
  * те же списки обновляет кнопка «Показать услуги и свободное время».
- * Используется на страницах «Запись на приём» и «Перенос записи» (врач).
+ * Карточка «Сводка записи» (макет p07) обновляется сразу при выборе врача,
+ * услуги, даты и времени.
+ * Используется на страницах «Запись на приём» и «Изменение записи» (врач).
  */
 (function () {
   "use strict";
@@ -23,6 +25,12 @@
     slot: form.getAttribute("data-current-slot"),
     date: form.getAttribute("data-current-date"),
     time: form.getAttribute("data-current-time"),
+  };
+  var summary = {
+    doctor: document.querySelector("[data-summary-doctor]"),
+    service: document.querySelector("[data-summary-service]"),
+    when: document.querySelector("[data-summary-when]"),
+    price: document.querySelector("[data-summary-price]"),
   };
   var refreshBtn = form.querySelector(".refresh-btn");
   if (refreshBtn) refreshBtn.style.display = "none";
@@ -62,6 +70,37 @@
       hint.appendChild(b);
     });
     hint.hidden = false;
+  }
+
+  // --- Сводка записи -----------------------------------------------------------
+  function selectedText(select) {
+    if (!select || !select.value) return "";
+    var o = select.options[select.selectedIndex];
+    return o ? o.textContent : "";
+  }
+
+  function setSummary(el, text) {
+    if (el) el.textContent = text || "—";
+  }
+
+  function updateSummary() {
+    // «Смирнова А. В. — Терапевт» → «Смирнова А. В.»
+    if (doctor) setSummary(summary.doctor, selectedText(doctor).split(" — ")[0]);
+    if (service) {
+      // «Первичный приём — 2 000 ₽» → услуга и стоимость
+      var text = selectedText(service);
+      var cut = text.lastIndexOf(" — ");
+      setSummary(summary.service, cut >= 0 ? text.slice(0, cut) : text);
+      setSummary(summary.price, cut >= 0 ? text.slice(cut + 3) : "");
+    }
+    var when = "";
+    if (date.value) {
+      var p = date.value.split("-");
+      when = p.length === 3 ? p[2] + "." + p[1] + "." + p[0] : date.value;
+      var time = selectedText(slot);
+      if (time) when += ", " + time;
+    }
+    setSummary(summary.when, when);
   }
 
   var requestNo = 0;
@@ -105,6 +144,7 @@
           slot.appendChild(option(s.id, s.time, String(s.id) === keepSlot));
         });
         renderDates(data.dates, slots.length > 0);
+        updateSummary();
       })
       .catch(function () {
         if (refreshBtn) refreshBtn.style.display = "";
@@ -112,8 +152,10 @@
       .finally(function () { slot.disabled = false; });
   }
 
-  if (doctor) doctor.addEventListener("change", function () { load(true); });
-  date.addEventListener("change", function () { load(false); });
+  if (doctor) doctor.addEventListener("change", function () { load(true); updateSummary(); });
+  if (service) service.addEventListener("change", updateSummary);
+  slot.addEventListener("change", updateSummary);
+  date.addEventListener("change", function () { load(false); updateSummary(); });
 
   // Подсказанное время после «Время уже занято»: выбрать его в списке без перезагрузки
   document.querySelectorAll("[data-pick]").forEach(function (button) {
@@ -122,6 +164,7 @@
       if (!slot.querySelector('option[value="' + value + '"]')) return; // пусть сработает отправка формы
       event.preventDefault();
       slot.value = value;
+      updateSummary();
       document.querySelectorAll("[data-pick]").forEach(function (b) {
         b.classList.toggle("slot--selected", b === button);
         b.setAttribute("aria-pressed", b === button ? "true" : "false");

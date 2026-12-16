@@ -1,23 +1,28 @@
-/* Стили страниц модуля «Записи» (дополняют общие классы app.css). */
-.page-head { margin-bottom: 24px; align-items: flex-end; }
-.appt-table .group-row th { background: var(--grey-bg); text-transform: none; letter-spacing: 0; font-size: 13px; color: var(--grey); }
-.appt-table tr.is-cancelled .badge { opacity: .8; }
-.appt-table .actions .btn--icon[aria-disabled="true"] { opacity: .45; cursor: not-allowed; }
+/* Стили страниц модуля «Записи» (дополняют общие классы app.css; макеты p07, p08, p12). */
 
-.alternatives { background: var(--orange-bg); border-radius: var(--radius-btn); padding: 16px; margin-bottom: 16px; }
+/* Таблицы: первая строка ячейки — 500, вторая — мелкая серая (.small из app.css) */
+.appt-strong { display: block; font-weight: 500; white-space: nowrap; }  /* «21.10.2026», «Смирнова А. В.» — в одну строку, как в макете p08 */
+.appt-table tr.is-cancelled .badge { opacity: .8; }
+.appt-actions { display: flex; gap: 8px; align-items: center; }
+/* Место под «Оплатить» остаётся и без кнопки — значки стоят в одном столбце */
+.appt-actions__pay { display: inline-flex; min-width: 96px; }
+.appt-actions .btn--icon[aria-disabled="true"] { opacity: .45; cursor: not-allowed; }
+
+/* Форма записи (p07) */
+.alternatives { background: var(--orange-bg); border-radius: var(--radius-btn); padding: 16px; margin-bottom: 24px; }
 .alternatives .slots { margin-bottom: 8px; }
 .dates-hint { margin: -8px 0 16px; }
-.refresh-btn { margin: -4px 0 16px; }
-.form-actions { margin-top: 8px; }
-.delete-form { margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--grey-bg); }
-.steps { padding-left: 18px; margin: 0 0 16px; }
-.steps li + li { margin-top: 8px; }
+.refresh-btn { margin: -16px 0 16px; }
+.booking-form .form-actions { margin-top: 16px; }
+.summary--status { margin: 16px 0 0; }
+.summary--status dd { display: flex; justify-content: flex-end; align-items: center; }
+.appt-comment { margin: 16px 0 0; overflow-wrap: anywhere; }
 
-.filters { align-items: flex-end; }
-.filters .field { flex: 0 1 200px; min-width: 160px; }
+/* Врач: записи пациентов (p12) */
+.doctor-filters .field { flex: 0 1 190px; }
+.doctor-filters .doctor-filters__patient { flex: 1 1 240px; }
+.day-nav { margin-bottom: 16px; }
+.day-nav a[aria-current="true"] { background: var(--primary-light); }
 .patient-phone { white-space: nowrap; }
 .comment-cell { max-width: 260px; overflow-wrap: anywhere; }
-.summary { display: grid; grid-template-columns: auto 1fr; gap: 4px 16px; margin: 0 0 16px; }
-.summary dt { color: var(--text-muted); }
-.summary dd { margin: 0; font-weight: 500; }
-.filters a[aria-current="true"] { background: var(--primary-light); }
+.table-footer .pagination { margin-top: 0; }

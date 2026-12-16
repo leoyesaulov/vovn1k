@@ -1,21 +1,29 @@
 {% extends "base.html" %}
-{% block title %}Врачи и услуги{% endblock %}
+{% load static %}
+{% block title %}Врачи{% endblock %}
+{% block head %}<link rel="stylesheet" href="{% static 'catalog/catalog.css' %}">{% endblock %}
 {% block content %}
-<h1 class="page-title">Врачи и услуги</h1>
-<p class="page-subtitle">Выберите врача, посмотрите свободное время и запишитесь на приём.</p>
-<form class="toolbar" id="doctor-search" action="{% url 'catalog:doctors' %}" method="get" role="search">
-  <div class="field">
-    <label class="field__label" for="q">Поиск по ФИО</label>
-    <input type="search" id="q" name="q" value="{{ query }}" maxlength="50" placeholder="Например, Иванова" autocomplete="off">
+<h1 class="page-title">Врачи</h1>
+<p class="page-subtitle">Выберите специалиста и удобное время приёма</p>
+{# Фильтр (макет p04): поиск по ФИО, специальность, «Найти», «Сбросить». Список обновляется при вводе (static/js/app.js) #}
+<form class="card filter-card doctor-filter" id="doctor-search" action="{% url 'catalog:doctors' %}" method="get" role="search">
+  <div class="toolbar">
+    <div class="field field--search doctor-filter__q">
+      <label class="field__label" for="q">Поиск по ФИО</label>
+      <input type="search" id="q" name="q" value="{{ query }}" maxlength="50" placeholder="Введите фамилию" autocomplete="off">
+    </div>
+    <div class="field doctor-filter__specialty">
+      <label class="field__label" for="specialty">Специальность</label>
+      <select id="specialty" name="specialty">
+        <option value="">Все специальности</option>
+        {% for s in specialties %}<option value="{{ s.pk }}" {% if specialty_id == s.pk|stringformat:"s" %}selected{% endif %}>{{ s.name }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="toolbar__buttons">
+      <button class="btn doctor-filter__submit" type="submit">Найти</button>
+      <a class="btn btn--text" href="{% url 'catalog:doctors' %}">Сбросить</a>
+    </div>
   </div>
-  <div class="field">
-    <label class="field__label" for="specialty">Специальность</label>
-    <select id="specialty" name="specialty">
-      <option value="">Все специальности</option>
-      {% for s in specialties %}<option value="{{ s.pk }}" {% if specialty_id == s.pk|stringformat:"s" %}selected{% endif %}>{{ s.name }}</option>{% endfor %}
-    </select>
-  </div>
-  <noscript><button class="btn" type="submit">Найти</button></noscript>
 </form>
 <div id="doctor-list" aria-live="polite">{% include "catalog/_doctor_list.html" %}</div>
 {% endblock %}

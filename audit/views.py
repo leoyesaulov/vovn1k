@@ -61,6 +61,8 @@ def journal(request):
     context = {
         "form": form,
         "page": page,
+        # Номера страниц ‹ 1 2 3 … › (компонент .pagination шаблона сайта s3)
+        "page_range": page.paginator.get_elided_page_range(page.number, on_each_side=2, on_ends=1),
         "filtered": form.is_bound and any(request.GET.get(k) for k in ("action", "q", "date_from", "date_to")),
     }
     return render(request, "audit/journal.html", context)

@@ -5,7 +5,11 @@
 Поля карты помечены autocomplete="off": браузер не предлагает сохранить номер и CVC.
 По итогам юзабилити-тестирования (ЛР №6, TC-06) срок действия принимается
 в формате ММ/ГГ и, для удобства, ММ/ГГГГ (приводится к ММ/ГГ), а в подсказке
-и в тексте ошибки указывается ожидаемый формат.
+и в тексте ошибки указывается ожидаемый формат (поле подсказывает его
+заполнителем «ММ / ГГ», текст ошибки — фразой «Формат ММ/ГГ, например 12/30»).
+
+Способ оплаты — «Банковская карта» или «СБП». При оплате через СБП поля карты
+не обязательны и игнорируются: они не проверяются и не передаются шлюзу.
 """
 import re
 
@@ -19,6 +23,8 @@ EXPIRY_HINT = "Формат ММ/ГГ, например 12/30"
 EXPIRY_RE = re.compile(r"^\s*(\d{1,2})\s*[/.\-\s]?\s*(\d{4}|\d{2})\s*$")
 HOLDER_RE = re.compile(r"^[A-Za-z][A-Za-z .'\-]*$")
 MAX_YEARS_AHEAD = 20
+#: Поля карты: при оплате через СБП не проверяются и не передаются шлюзу
+CARD_FIELDS = ("card_number", "expiry", "cvc", "holder")
 
 
 def luhn_ok(number):
@@ -61,9 +67,13 @@ class PaymentForm(forms.Form):
         label="Что оплачивается", choices=Payment.Kind.choices, initial=Payment.Kind.SERVICE,
         widget=forms.RadioSelect,
     )
+    method = forms.ChoiceField(
+        label="Способ оплаты", choices=Payment.Method.choices, initial=Payment.Method.CARD,
+        required=False, widget=forms.RadioSelect(attrs={"data-method": ""}),
+    )
+    # Подсказки формата — заполнители полей (макет p09); текст ошибки повторяет формат
     card_number = forms.CharField(
         label="Номер карты",
-        help_text="16 цифр, пробелы ставятся сами",
         widget=forms.TextInput(attrs={
             "data-mask": "card", "inputmode": "numeric", "autocomplete": "off",
             "maxlength": "19", "placeholder": "0000 0000 0000 0000", "data-card": "",
@@ -71,23 +81,22 @@ class PaymentForm(forms.Form):
     )
     expiry = forms.CharField(
         label="Срок действия",
-        help_text=EXPIRY_HINT,
         widget=forms.TextInput(attrs={
             "data-expiry": "", "inputmode": "numeric", "autocomplete": "off",
-            "maxlength": "7", "placeholder": "ММ/ГГ",
+            "maxlength": "7", "placeholder": "ММ / ГГ", "aria-label": "Срок действия, формат ММ/ГГ",
         }),
     )
     cvc = forms.CharField(
         label="CVC",
-        help_text="3 цифры на обороте карты",
+        # data-password — значок «глаз» из app.js: показать или скрыть код
         widget=forms.PasswordInput(attrs={
             "data-mask": "digits", "inputmode": "numeric", "autocomplete": "off",
-            "maxlength": "3", "pattern": r"\d{3}", "data-cvc": "",
+            "maxlength": "3", "pattern": r"\d{3}", "data-cvc": "", "data-password": "",
+            "aria-label": "CVC, 3 цифры на обороте карты",
         }),
     )
     holder = forms.CharField(
         label="Держатель карты", required=False, max_length=50,
-        help_text="Латинскими буквами, как указано на карте (необязательно)",
         widget=forms.TextInput(attrs={"autocomplete": "off", "placeholder": "IVAN IVANOV", "maxlength": "50"}),
     )
     operation_id = forms.CharField(widget=forms.HiddenInput, required=False)
@@ -95,6 +104,14 @@ class PaymentForm(forms.Form):
     def __init__(self, *args, available_kinds=None, **kwargs):
         super().__init__(*args, **kwargs)
         self.available_kinds = list(available_kinds or Payment.Kind.values)
+        # Оплата через СБП: поля карты не обязательны, их значения отбрасываются
+        self.is_sbp = self.is_bound and self.data.get("method") == Payment.Method.SBP
+        if self.is_sbp:
+            for name in CARD_FIELDS:
+                self.fields[name].required = False
+
+    def clean_method(self):
+        return self.cleaned_data["method"] or Payment.Method.CARD
 
     def clean_kind(self):
         kind = self.cleaned_data["kind"]
@@ -105,6 +122,8 @@ class PaymentForm(forms.Form):
         return kind
 
     def clean_card_number(self):
+        if self.is_sbp:
+            return ""
         number = re.sub(r"[\s\-]", "", self.cleaned_data["card_number"])
         # Только ASCII-цифры: str.isdigit() пропускает «²» и цифры других алфавитов
         if not re.fullmatch(r"[0-9]{16}", number):
@@ -114,24 +133,32 @@ class PaymentForm(forms.Form):
         return number
 
     def clean_expiry(self):
+        if self.is_sbp:
+            return ""
         month, year = parse_expiry(self.cleaned_data["expiry"])
         self.exp_month, self.exp_year = month, year
         return f"{month:02d}/{year % 100:02d}"
 
     def clean_cvc(self):
+        if self.is_sbp:
+            return ""
         cvc = self.cleaned_data["cvc"].strip()
         if not re.fullmatch(r"\d{3}", cvc):
             raise forms.ValidationError("CVC — 3 цифры на обороте карты")
         return cvc
 
     def clean_holder(self):
+        if self.is_sbp:
+            return ""
         holder = " ".join(self.cleaned_data["holder"].split()).upper()
         if holder and not HOLDER_RE.match(holder):
             raise forms.ValidationError("Имя держателя вводится латинскими буквами, как на карте")
         return holder
 
     def card(self):
-        """Данные карты для передачи шлюзу (в БД не сохраняются)."""
+        """Данные карты для передачи шлюзу (в БД не сохраняются); при оплате через СБП — None."""
+        if self.is_sbp:
+            return None
         data = self.cleaned_data
         return Card(
             number=data["card_number"], exp_month=self.exp_month, exp_year=self.exp_year,

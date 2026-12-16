@@ -23,12 +23,18 @@ class Payment(models.Model):
         # Банк не подтвердил результат (тайм-аут, обрыв связи): деньги могли быть списаны
         UNKNOWN = "unknown", "Требует проверки"
 
+    class Method(models.TextChoices):
+        CARD = "card", "Банковская карта"
+        SBP = "sbp", "СБП"
+
     appointment = models.ForeignKey(
         "appointments.Appointment", on_delete=models.PROTECT, related_name="payments", verbose_name="Запись"
     )
     kind = models.CharField("Вид оплаты", max_length=10, choices=Kind.choices, default=Kind.SERVICE)
     amount = models.DecimalField("Сумма, ₽", max_digits=10, decimal_places=2)
     status = models.CharField("Статус", max_length=10, choices=Status.choices, default=Status.PENDING)
+    # Способ оплаты через шлюз: банковская карта или Система быстрых платежей (у оплат в кассе — «карта»)
+    method = models.CharField("Способ оплаты", max_length=10, choices=Method.choices, default=Method.CARD)
     # Уникальный идентификатор операции — защита от двойной оплаты
     external_id = models.CharField("Идентификатор операции", max_length=64, unique=True)
     # Идентификатор операции в банке (нужен для возврата); пуст у оплат в кассе

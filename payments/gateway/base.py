@@ -56,10 +56,12 @@ class GatewayError(Exception):
 
 
 class PaymentGateway:
-    """Базовый класс адаптера. Наследники реализуют списание и возврат."""
+    """Базовый класс адаптера. Наследники реализуют списание картой, через СБП и возврат."""
 
     #: Код режима для журнала и отладки
     mode = "base"
+    #: Поддерживает ли шлюз оплату через Систему быстрых платежей (СБП)
+    supports_sbp = False
 
     def charge(self, amount, card, description, idempotency_key):
         """
@@ -70,6 +72,16 @@ class PaymentGateway:
         Возвращает GatewayResult: при успехе external_id — идентификатор операции
         в банке; при отказе банка ok=False и текст ошибки; если результат
         неизвестен (тайм-аут, обрыв связи), дополнительно uncertain=True.
+        """
+        raise NotImplementedError
+
+    def charge_sbp(self, amount, description, idempotency_key):
+        """
+        Списывает сумму amount через Систему быстрых платежей (СБП).
+
+        Клиент подтверждает перевод по QR-коду в приложении своего банка; данные карты
+        не передаются. Ключ идемпотентности и результат — как у charge(): GatewayResult
+        с ok, external_id, error и uncertain.
         """
         raise NotImplementedError
 

@@ -4,18 +4,20 @@
 {% block head %}<link rel="stylesheet" href="{% static 'payments/payments.css' %}">{% endblock %}
 {% block content %}
 {% with doctor=appointment.slot.doctor %}
-<h1 class="page-title">Оплата записи №{{ appointment.pk }}</h1>
-<p class="page-subtitle">{{ doctor.full_name }} · {{ doctor.specialty }} · {{ appointment.slot.start_at|date:"d.m.Y" }}, {{ appointment.slot.start_at|time:"H:i" }}</p>
+{# Макет p09 «Оплата»: слева форма оплаты (555 px), справа «Ваша запись» (345 px) #}
+<div class="page-head">
+  <h1 class="page-title">Оплата записи №{{ appointment.pk }}</h1>
+</div>
 
-<form method="post" novalidate data-guard id="pay-form" class="grid-2" autocomplete="off">
-  {% csrf_token %}
-  {{ form.operation_id }}
-  <div class="card">
+<div class="grid-2">
+  <form method="post" novalidate data-guard id="pay-form" class="card" autocomplete="off">
+    {% csrf_token %}
+    {{ form.operation_id }}
     {% include "includes/form_errors.html" %}
 
-    {# 1. Переключатель «Услуга / Приём» (по умолчанию «Услуга») #}
-    <fieldset class="pay-fieldset">
-      <legend class="field__label">Что оплачивается</legend>
+    {# 1. Переключатель «Услуга / Приём» (по умолчанию «Услуга»); оплаченный вид недоступен #}
+    <fieldset class="pay-kind">
+      <legend class="sr-only">Что оплачивается</legend>
       <div class="segmented" role="radiogroup" aria-label="Что оплачивается">
         {% for k in kinds %}
           <label{% if k.paid %} class="segmented__paid" title="Уже оплачено"{% endif %}>
@@ -28,47 +30,64 @@
       {% for error in form.kind.errors %}<div class="field__error">{{ error }}</div>{% endfor %}
     </fieldset>
 
-    {# Способ оплаты (руководство пользователя, операция 6, шаг 3) #}
-    <fieldset class="pay-fieldset">
-      <legend class="field__label">Способ оплаты</legend>
-      <div class="segmented">
-        <label><input type="radio" name="method" value="card" checked><span>Банковская карта</span></label>
+    {# Способ оплаты: «Банковская карта» / «СБП» (руководство пользователя, операция 6, шаг 3) #}
+    {% include "includes/field.html" with field=form.method extra_class="pay-method" %}
+
+    {# 2–4. Данные карты. Без JS видны оба блока, способ определяет сервер по полю method #}
+    <div class="pay-card" data-pay-card>
+      {% include "includes/field.html" with field=form.card_number %}
+      <div class="field-row">
+        {% include "includes/field.html" with field=form.expiry %}
+        {% include "includes/field.html" with field=form.cvc %}
       </div>
-    </fieldset>
-
-    {% include "includes/field.html" with field=form.card_number %}
-    <div class="pay-row">
-      {% include "includes/field.html" with field=form.expiry %}
-      {% include "includes/field.html" with field=form.cvc %}
+      {% include "includes/field.html" with field=form.holder %}
+      <p class="note pay-note">
+        <svg width="14" height="14" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="8" width="11" height="8" rx="2"/><path d="M6 8V5.5a3 3 0 0 1 6 0V8"/></svg>
+        Данные карты передаются платёжному шлюзу и не сохраняются
+      </p>
     </div>
-    {% include "includes/field.html" with field=form.holder %}
 
-    <button class="btn btn--accent btn--block" type="submit" id="pay-submit" data-once>
+    {# Оплата через СБП: QR-код — условное изображение, реальный код формирует банк #}
+    <div class="pay-sbp" data-pay-sbp>
+      <div class="pay-qr" role="img" aria-label="QR-код для оплаты через СБП">
+        <svg viewBox="-2 -2 25 25" width="100%" height="100%" aria-hidden="true" shape-rendering="crispEdges">
+          <path fill="currentColor" d="M0 0h7v1h-7zM8 0h3v1h-3zM12 0h1v1h-1zM14 0h7v1h-7zM0 1h1v1h-1zM6 1h1v1h-1zM10 1h1v1h-1zM14 1h1v1h-1zM20 1h1v1h-1zM0 2h1v1h-1zM2 2h3v1h-3zM6 2h1v1h-1zM8 2h2v1h-2zM11 2h1v1h-1zM14 2h1v1h-1zM16 2h3v1h-3zM20 2h1v1h-1zM0 3h1v1h-1zM2 3h3v1h-3zM6 3h1v1h-1zM8 3h3v1h-3zM14 3h1v1h-1zM16 3h3v1h-3zM20 3h1v1h-1zM0 4h1v1h-1zM2 4h3v1h-3zM6 4h1v1h-1zM10 4h1v1h-1zM12 4h1v1h-1zM14 4h1v1h-1zM16 4h3v1h-3zM20 4h1v1h-1zM0 5h1v1h-1zM6 5h1v1h-1zM8 5h1v1h-1zM11 5h2v1h-2zM14 5h1v1h-1zM20 5h1v1h-1zM0 6h7v1h-7zM8 6h1v1h-1zM10 6h1v1h-1zM12 6h1v1h-1zM14 6h7v1h-7zM8 7h3v1h-3zM12 7h1v1h-1zM2 8h6v1h-6zM9 8h1v1h-1zM11 8h1v1h-1zM14 8h3v1h-3zM18 8h3v1h-3zM1 9h2v1h-2zM4 9h1v1h-1zM7 9h1v1h-1zM10 9h1v1h-1zM13 9h2v1h-2zM17 9h1v1h-1zM20 9h1v1h-1zM1 10h2v1h-2zM6 10h3v1h-3zM11 10h2v1h-2zM15 10h1v1h-1zM17 10h4v1h-4zM0 11h2v1h-2zM3 11h1v1h-1zM5 11h1v1h-1zM9 11h1v1h-1zM11 11h1v1h-1zM13 11h2v1h-2zM16 11h2v1h-2zM19 11h1v1h-1zM0 12h1v1h-1zM2 12h2v1h-2zM5 12h2v1h-2zM10 12h4v1h-4zM16 12h2v1h-2zM19 12h2v1h-2zM10 13h2v1h-2zM14 13h1v1h-1zM16 13h1v1h-1zM20 13h1v1h-1zM0 14h7v1h-7zM8 14h2v1h-2zM11 14h1v1h-1zM13 14h1v1h-1zM15 14h4v1h-4zM20 14h1v1h-1zM0 15h1v1h-1zM6 15h1v1h-1zM8 15h2v1h-2zM13 15h1v1h-1zM20 15h1v1h-1zM0 16h1v1h-1zM2 16h3v1h-3zM6 16h1v1h-1zM10 16h1v1h-1zM13 16h1v1h-1zM15 16h2v1h-2zM18 16h1v1h-1zM20 16h1v1h-1zM0 17h1v1h-1zM2 17h3v1h-3zM6 17h1v1h-1zM9 17h1v1h-1zM14 17h1v1h-1zM18 17h3v1h-3zM0 18h1v1h-1zM2 18h3v1h-3zM6 18h1v1h-1zM9 18h4v1h-4zM14 18h1v1h-1zM16 18h1v1h-1zM18 18h1v1h-1zM0 19h1v1h-1zM6 19h1v1h-1zM11 19h3v1h-3zM15 19h4v1h-4zM0 20h7v1h-7zM8 20h1v1h-1zM10 20h1v1h-1zM12 20h1v1h-1zM14 20h2v1h-2zM17 20h2v1h-2zM20 20h1v1h-1z"/>
+        </svg>
+      </div>
+      <div>
+        <p class="pay-sbp__title">Оплата через СБП</p>
+        <p class="pay-sbp__text">Отсканируйте QR-код в приложении банка и подтвердите оплату. После подтверждения нажмите «Оплатить».</p>
+      </div>
+    </div>
+
+    {# 5. Главное действие страницы; сумма меняется при выборе «Услуга / Приём» #}
+    <button class="btn btn--accent btn--block pay-submit" type="submit" id="pay-submit" data-once>
       Оплатить <span data-sum>{{ amount|rub }}</span>
     </button>
-    <p class="small muted">Кнопка станет активной, когда все поля заполнены верно. Не нажимайте её повторно — дождитесь ответа.</p>
-  </div>
+    <div class="pay-back">
+      <a class="btn btn--text" href="{% url 'appointments:my' %}">
+        <svg width="14" height="14" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 3L5 9l6 6"/></svg>
+        Вернуться к моим записям
+      </a>
+    </div>
+  </form>
 
-  <aside class="card">
-    <h2 class="card__title">К оплате</h2>
-    {# 6. Сумма к оплате: целое число в рублях, крупный шрифт #}
-    <div class="big-sum" data-sum aria-live="polite">{{ amount|rub }}</div>
-    <dl class="pay-details">
+  <aside class="card pay-summary" aria-labelledby="pay-summary-title">
+    <h2 class="card__title" id="pay-summary-title">Ваша запись</h2>
+    <dl class="summary">
+      <dt>Врач</dt><dd>{{ doctor.user.short_name }}</dd>
       <dt>Услуга</dt><dd>{{ appointment.service.name }}</dd>
-      <dt>Врач</dt><dd>{{ doctor.full_name }}</dd>
       <dt>Дата и время</dt><dd>{{ appointment.slot.start_at|date:"d.m.Y" }}, {{ appointment.slot.start_at|time:"H:i" }}</dd>
       <dt>Статус оплаты</dt><dd>{% if appointment.is_paid %}{{ "paid"|badge }}{% elif awaiting_check %}{{ "unknown"|badge }}{% else %}{{ "unpaid"|badge }}{% endif %}</dd>
     </dl>
+    {# 6. Сумма к оплате: целое число в рублях, крупный шрифт #}
+    <p class="muted pay-total">К оплате</p>
+    <div class="big-sum" data-sum aria-live="polite">{{ amount|rub }}</div>
     {% if awaiting_check %}
-    <div class="alert alert--warning small" role="note"><span>Банк не подтвердил результат предыдущей оплаты. Не оплачивайте повторно: администратор проверит списание и обновит статус.</span></div>
+    <div class="alert alert--warning small pay-alert" role="note"><span>Банк не подтвердил результат предыдущей оплаты. Не оплачивайте повторно: администратор проверит списание и обновит статус.</span></div>
     {% endif %}
-    <p class="small muted pay-secure">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
-      Данные карты передаются платёжному шлюзу по защищённому соединению и в системе клиники не сохраняются. Код CVC никому не сообщайте.
-    </p>
-    <a class="btn btn--outline btn--block" href="{% url 'appointments:my' %}">Вернуться к моим записям</a>
   </aside>
-</form>
+</div>
 {% endwith %}
 {% endblock %}
 {% block scripts %}<script src="{% static 'payments/pay.js' %}" defer></script>{% endblock %}
