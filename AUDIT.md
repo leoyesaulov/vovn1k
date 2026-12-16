@@ -259,7 +259,7 @@ This document lists every change, why it was necessary, and where it is.
 1. Run `migrate`; the entrypoint does this automatically. `accounts/0002` lowercases stored e-mails. If two accounts differ only by letter case, the migration fails: merge or rename them first.
 2. `admin@medline.local` created by an earlier `seed_demo` **stays a superuser**. Clear "Доступ к панели Django"/"Суперпользователь" on it by hand if needed; new installs use `sysadmin@medline.local`.
 3. Check `.env`: a placeholder or short `DJANGO_SECRET_KEY` now stops startup when `DEBUG` is off. Use `SEED_DEMO=0` in production.
-4. Behind an external TLS proxy, add its address to the `geo $medline_trusted_proxy` block in `docker/nginx.conf`; otherwise `X-Forwarded-Proto` from it is ignored. Publish nginx as `APP_PORT=127.0.0.1:8000`.
+4. Behind an external TLS proxy, add its address to the `geo $medline_trusted_proxy` block in `docker/nginx.conf`; otherwise `X-Forwarded-Proto` from it is ignored. Publish nginx as `APP_PORT=127.0.0.1:9080`.
 5. Card payments made before the upgrade have no `gateway_id`. Their refunds fall back to the clinic key, which is how refunds worked before.
 
 ## Not changed, and why

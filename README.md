@@ -80,7 +80,7 @@ docker compose ps
   пустым: пароль сгенерируется и будет один раз выведен в `docker compose logs web`;
 - при необходимости `APP_PORT`, `DJANGO_ALLOWED_HOSTS` и `DJANGO_CSRF_TRUSTED_ORIGINS`.
 
-После запуска откройте `http://localhost:8000` (или `http://localhost:<APP_PORT>`).
+После запуска откройте `http://localhost:9080` (или `http://localhost:<APP_PORT>`).
 
 При старте контейнер `web` автоматически:
 
@@ -179,7 +179,7 @@ export DJANGO_DEBUG=1                # Windows PowerShell: $env:DJANGO_DEBUG=1
 python manage.py migrate
 python manage.py build_reports       # отчёты для раздела «Документация»
 python manage.py seed_demo --password Medline2026   # пример пароля только для DEBUG
-python manage.py runserver           # http://127.0.0.1:8000
+python manage.py runserver 9080      # http://127.0.0.1:9080
 ```
 
 Пароль `Medline2026` — пример для локальной разработки: при `DJANGO_DEBUG=0`
@@ -279,7 +279,7 @@ DJANGO_CSRF_TRUSTED_ORIGINS=https://medline.example.ru
   входа, укажите тот же адрес в `set_real_ip_from`.
 
 Порт `APP_PORT` в этом случае рекомендуется опубликовать только на локальном
-адресе — `APP_PORT=127.0.0.1:8000`: тогда к nginx нельзя обратиться в обход
+адресе — `APP_PORT=127.0.0.1:9080`: тогда к nginx нельзя обратиться в обход
 внешнего прокси.
 
 ## Раздел «Документация»
