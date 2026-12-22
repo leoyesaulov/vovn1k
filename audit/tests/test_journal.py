@@ -1,5 +1,5 @@
 """Журнал событий (ФТ-10, раздел 3 РПЗ): доступ только администратору, фильтры, страницы."""
-from datetime import timedelta
+from datetime import time, timedelta
 
 from django.test import TestCase
 from django.urls import reverse
@@ -7,8 +7,11 @@ from django.utils import timezone
 
 from accounts.models import User
 from audit import services as audit
-from audit.labels import action_label, object_label
+from audit.labels import ACTION_LABELS, action_label, object_label
 from audit.models import AuditEvent
+from catalog.models import Doctor, Specialty
+from schedule import services as schedule
+from schedule.models import Slot
 
 URL = reverse("audit:journal")
 
@@ -155,6 +158,38 @@ class JournalContentTests(TestCase):
         second = audit.log(self.alice, "auth.logout", self.alice)
         response = self.client.get(URL)
         self.assertEqual([e.pk for e in response.context["page"]][:2], [second.pk, first.pk])
+
+
+class ScheduleEventsTests(TestCase):
+    """События расписания показываются русскими названиями и находятся фильтром «Расписание»."""
+
+    def setUp(self):
+        self.admin = make_user("admin@clinic.test", User.Role.ADMIN, "Админова")
+        user = make_user("doctor@clinic.test", User.Role.DOCTOR, "Врачов")
+        doctor = Doctor.objects.create(user=user, specialty=Specialty.objects.create(name="Терапевт"))
+        # Все действия модуля «Расписание», которые пишут события в журнал
+        monday = schedule.week_start(schedule.today()) + timedelta(days=7)
+        schedule.set_working_hours(doctor, monday, time(9, 0), time(10, 0), actor=user)
+        schedule.close_day(doctor, monday, actor=user)
+        schedule.apply_week_template(doctor, monday, {monday}, time(9, 0), time(10, 0), actor=user)
+        slot = Slot.objects.filter(doctor=doctor, is_open=True).first()
+        schedule.set_slot_open(slot, False, actor=user)
+        schedule.set_slot_open(slot, True, actor=user)
+        schedule.save_week_cells(doctor, monday, set(), actor=user)
+        self.doctor, self.monday = doctor, monday
+        self.client.force_login(self.admin)
+
+    def test_every_schedule_event_has_label(self):
+        codes = set(AuditEvent.objects.values_list("action", flat=True))
+        self.assertEqual(codes, {code for code in ACTION_LABELS if code.startswith("schedule.")})
+
+    def test_group_filter_finds_schedule_events(self):
+        audit.log(self.admin, "auth.login", self.admin)
+        response = self.client.get(URL, {"action": "schedule.*"})
+        self.assertEqual(len(response.context["page"].object_list), 6)
+        self.assertContains(response, "Расписание: все события")
+        self.assertContains(response, "Расписание сохранено")
+        self.assertContains(response, f"Врач №{self.doctor.pk} ({self.monday:%d.%m.%Y}: открыто 0, закрыто 2)")
 
 
 class JournalDesignTests(TestCase):

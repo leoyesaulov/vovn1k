@@ -37,11 +37,12 @@ ACTION_LABELS = {
     "payment.resolve_paid": "Списание подтверждено администратором",
     "payment.resolve_error": "Администратор: деньги не списаны",
     # Расписание
-    "slot.create": "Слоты добавлены",
-    "slot.open": "Слот открыт",
-    "slot.close": "Слот закрыт",
-    "slot.delete": "Слоты удалены",
-    "slot.hours": "Изменено время приёма",
+    "schedule.save": "Расписание сохранено",
+    "schedule.week": "Шаблон недели применён",
+    "schedule.hours": "Изменено время приёма",
+    "schedule.day_off": "Выходной день",
+    "schedule.open": "Слот открыт",
+    "schedule.close": "Слот закрыт",
     # Обращения в поддержку
     "ticket.create": "Обращение отправлено",
     "ticket.take": "Обращение взято в работу",
@@ -55,7 +56,7 @@ ACTION_GROUPS = {
     "auth": "Вход и регистрация",
     "appointment": "Записи на приём",
     "payment": "Оплата",
-    "slot": "Расписание",
+    "schedule": "Расписание",
     "ticket": "Поддержка",
 }
 
@@ -89,14 +90,17 @@ def object_label(value):
         return value or ""
     model = match.group("model")
     label = f"{OBJECT_LABELS.get(model, model)} №{match.group('pk')}"
-    rest = [DETAIL_LABELS.get(word, word) for word in match.group("rest").split()]
-    return f"{label} ({', '.join(rest)})" if rest else label
+    rest = match.group("rest").strip()
+    if model == "Payment":
+        # Подробности платежа — отдельные коды; у расписания это готовый текст, он не меняется
+        rest = ", ".join(DETAIL_LABELS.get(word, word) for word in rest.split())
+    return f"{label} ({rest})" if rest else label
 
 
 # Цвет метки события в журнале: сбои — красный, отмены и удаления — оранжевый,
 # успешная оплата и ответы — зелёный, остальное — синий. Текст метки обязателен.
 ERROR_SUFFIXES = ("_failed", ".failed", ".error", "_throttled", ".unknown", ".resolve_error")
-WARNING_SUFFIXES = (".cancel", ".delete", ".close", ".refund", ".refunded")
+WARNING_SUFFIXES = (".cancel", ".delete", ".close", ".day_off", ".refund", ".refunded")
 SUCCESS_CODES = {"payment.paid", "payment.mark_paid", "payment.resolve_paid", "ticket.answer"}
 
 
